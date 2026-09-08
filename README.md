@@ -109,10 +109,6 @@ We include three canned-goods entries (`can_a`, `can_b`, `can_c`) as a working e
 
 Delete `object_db/embeddings.npz` after changing the images so the cache is rebuilt. The matching threshold is `CLIP_MATCH_MIN_SCORE` in `vlm_pipeline/config.py`.
 
-**Running without a database.** The voice condition does not require the database: when the CLIP lookup finds no match, the vision-language model is told so explicitly and identifies the referent from the camera frame alone, so the voice condition works in any environment without setup.
-
-The gesture and object-UI conditions are database-backed in this implementation. Every gesture handler in `vlm_pipeline/handlers/` reports a recognition failure when the gazed object has no database entry, because the referent results shown to participants were served from the database so that content was identical across the three input conditions being compared. To use these conditions in an arbitrary environment, add your objects to the database as described above, or extend the handlers to fall back to the vision-language model in the same way `vlm_pipeline/voice/voice_pipeline.py` does.
-
 ### 4. Network configuration
 
 All network endpoints default to the placeholder address `192.168.0.100`. Replace it with the LAN address of your PC in:
