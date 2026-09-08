@@ -1,10 +1,3 @@
-Gesture-driven target selection pipeline -- entry point.
-
-This file just orchestrates: load models, start threads, run the OpenCV display
-loop, and dispatch each completed gesture to its registered handler.
-
-Implementation details live in the vlm_pipeline package:
-
 ```
   vlm_pipeline/
   ├── config.py    constants, prompts, paths
