@@ -2,18 +2,18 @@
   "objects": [
     {
       "id": "can_a",
-      "name": "에스앤더블유 키드니빈스",
-      "result_search": "•가격: 3,610원\n•용량: 400g\n•원산지: 이탈리아"
+      "name": "S&W Kidney Beans",
+      "result_search": "•Price: $2.69\n•Capacity: 400g\n•Origin: Italy"
     },
     {
       "id": "can_b",
-      "name": "하인즈 베이크드 빈즈",
-      "result_search": "•가격: 3,280원\n•용량: 415g\n•원산지: 뉴질랜드"
+      "name": "Heinz Baked Beans",
+      "result_search": "•Price: $2.49\n•Capacity: 415g\n•Origin: New Zealand"
     },
     {
       "id": "can_c",
-      "name": "디벨라 칙피스(병아리콩)",
-      "result_search": "•가격: 2,770원\n•용량: 400g\n•원산지: 이탈리아"
+      "name": "Divella Chickpeas",
+      "result_search": "•Price: $2.09\n•Capacity: 400g\n•Origin: Italy"
     }
   ],
   "comparisons": [
@@ -24,19 +24,19 @@
       ],
       "result": [
         {
-          "category": "가격",
-          "can_a": "3,610원",
-          "can_b": "3,280원"
+          "category": "Price",
+          "can_a": "$2.69",
+          "can_b": "$2.49"
         },
         {
-          "category": "용량",
+          "category": "Capacity",
           "can_a": "400g",
           "can_b": "415g"
         },
         {
-          "category": "원산지",
-          "can_a": "이탈리아",
-          "can_b": "뉴질랜드"
+          "category": "Origin",
+          "can_a": "Italy",
+          "can_b": "New Zealand"
         }
       ]
     },
@@ -47,19 +47,19 @@
       ],
       "result": [
         {
-          "category": "가격",
-          "can_b": "3,280원",
-          "can_c": "2,770원"
+          "category": "Price",
+          "can_b": "$2.49",
+          "can_c": "$2.09"
         },
         {
-          "category": "용량",
+          "category": "Capacity",
           "can_b": "415g",
           "can_c": "400g"
         },
         {
-          "category": "원산지",
-          "can_b": "뉴질랜드",
-          "can_c": "이탈리아"
+          "category": "Origin",
+          "can_b": "New Zealand",
+          "can_c": "Italy"
         }
       ]
     },
@@ -70,19 +70,19 @@
       ],
       "result": [
         {
-          "category": "가격",
-          "can_c": "2,770원",
-          "can_a": "3,610원"
+          "category": "Price",
+          "can_c": "$2.09",
+          "can_a": "$2.69"
         },
         {
-          "category": "용량",
+          "category": "Capacity",
           "can_c": "400g",
           "can_a": "400g"
         },
         {
-          "category": "원산지",
-          "can_c": "이탈리아",
-          "can_a": "이탈리아"
+          "category": "Origin",
+          "can_c": "Italy",
+          "can_a": "Italy"
         }
       ]
     }
