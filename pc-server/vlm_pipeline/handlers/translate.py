@@ -99,7 +99,6 @@ def _match_worker(crop_bgr, target_meta, gesture_name, anchor=None):
         f"name={matched_obj.get('name')!r}"
     )
 
-    # ---- packet 1: source text (Unity shows it with a placeholder) ----
     ocr_response = {"name": text_original, "translation": ""}
     target_anchor.merge_into_response(ocr_response, anchor or {})
     ocr_stage_payload = {
@@ -114,7 +113,6 @@ def _match_worker(crop_bgr, target_meta, gesture_name, anchor=None):
     }
     network.send_vlm_result_to_unity(ocr_stage_payload)
 
-    # ---- packet 2: the stored translation via the stream channel Unity
     # already understands (one delta with the full text, then the end) ----
     stream_id = uuid.uuid4().hex
     network.send_stream_delta_to_unity(
@@ -165,7 +163,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
         _fail(gesture_name, "Not enough gaze points.")
         return empty
 
-    # ---- YOLO segment selection (documents come in as e.g. 'document') ----
     yolo_items = segmentation.run_yolo(captured_frame)
     target = None
     target_source = "NONE"
@@ -197,7 +194,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
         _fail(gesture_name, "No YOLO segment overlaps gaze.")
         return overlay
 
-    # ---- CLIP query crop -- masked when available ----
     try:
         crop_for_clip = clip_matcher.prepare_query_crop(target, captured_frame)
     except Exception as exc:

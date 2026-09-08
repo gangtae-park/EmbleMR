@@ -95,7 +95,6 @@ class StudyControlPanel:
             tk.Radiobutton(frame, text=opt, value=opt, variable=var,
                            anchor="w", takefocus=0).pack(fill="x")
 
-    # ---------- keyboard shortcuts ----------
 
     def _typing_in_pnum(self) -> bool:
         """True while the pnum Spinbox owns keyboard focus -- typing a digit

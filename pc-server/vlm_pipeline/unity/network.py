@@ -91,10 +91,9 @@ def parse_packet(msg: str) -> dict:
         }
 
     if pt == "HAND":
-        # HAND,<seq>,<t>,<lTracked>,<rTracked>,<75 left x,y,z>,<75 right x,y,z>
-        # 25 joints per hand, camera-local coords (PilotSender convention).
-        # Joint values stay as strings -- study.py writes them straight into
-        # the CSV, so float-parsing 150 values at 30 Hz would be wasted work.
+        # HAND: 25 joints per hand, camera-local. Values stay as strings --
+        # study.py writes them straight to CSV, so parsing 150 floats at 30 Hz
+        # would be wasted work.
         if len(parts) != 155:
             raise ValueError(f"HAND expects 155 fields, got {len(parts)}")
         return {
@@ -107,9 +106,8 @@ def parse_packet(msg: str) -> dict:
         }
 
     if pt == "OBJECT_ACTION":
-        # OBJECT_ACTION,<seq>,<time>,<action>,<object_id>,<second_object_id>,<request_id>
-        # Triggered when the user clicks a bubble-menu wedge; Python runs the
-        # action on the named DB object instead of re-detecting via YOLO/gaze.
+        # OBJECT_ACTION: a bubble-menu click. Runs the action on the named DB
+        # object instead of re-detecting via YOLO/gaze.
         if len(parts) < 7:
             raise ValueError(f"OBJECT_ACTION expects 7 fields, got {len(parts)}")
         return {
@@ -158,9 +156,8 @@ def stream_reader_loop():
                 )
                 with state.frame_lock:
                     state.latest_frame = arr
-                # Delay-aligned gesture-start capture: the first frame arriving
-                # after START + GAZE_SCREEN_DELAY_S shows the world at the
-                # START instant -- that is the targeting frame.
+                # The first frame after START + GAZE_SCREEN_DELAY_S shows the
+                # world at the START instant: that is the targeting frame.
                 with state.gaze_lock:
                     if (
                         state.gesture_start_capture_due is not None
@@ -208,11 +205,9 @@ def udp_receiver_loop(sock: socket.socket):
 
         ptype = pkt["type"]
 
-        # Remember the Unity sender's address so we can send results back.
-        # NOT for STUDY packets: those come from the researcher panel on
-        # localhost, and adopting 127.0.0.1 as the "Unity host" would
-        # redirect every VLM_RESULT (including the study countdown itself)
-        # away from the headset.
+        # Remember Unity's address for the return path, but never from STUDY
+        # packets: those come from the researcher panel on localhost, and
+        # adopting 127.0.0.1 would redirect every VLM_RESULT off the headset.
         if ptype != "STUDY":
             with state.unity_addr_lock:
                 state.last_unity_addr = addr
@@ -224,9 +219,7 @@ def udp_receiver_loop(sock: socket.socket):
                 if tracked
                 else None
             )
-            # Study gaze stream: mapped screen coords + raw dir + head quat,
-            # recorded only while a study session is active (cheap no-op
-            # otherwise -- this runs at 30 Hz).
+            # No-op unless a study session is active; runs at 30 Hz.
             from .. import study
             study.log_gaze(
                 tracked, mapped,
@@ -240,10 +233,9 @@ def udp_receiver_loop(sock: socket.socket):
                 else None
             )
             with state.gaze_lock:
-                # Screen-mapped gaze runs GAZE_SCREEN_DELAY_S behind real time
-                # so it lines up with the (laggy) adb frame content. The buffer
-                # also remembers each sample's head pose so a gesture START can
-                # grab the pose matching the frame it snapshots.
+                # Screen-mapped gaze trails real time by GAZE_SCREEN_DELAY_S to
+                # match the laggy ADB frame. Each sample keeps its head pose so a
+                # gesture START can grab the pose matching its snapshot.
                 buf = state.gaze_delay_buffer
                 buf.append((now, tracked, mapped, head_r))
                 while len(buf) >= 2 and buf[1][0] <= cutoff:
@@ -259,9 +251,8 @@ def udp_receiver_loop(sock: socket.socket):
                         and head_r is not None
                         and state.gesture_start_head_R is not None
                     ):
-                        # Head-comp path: the CURRENT (undelayed) sample is
-                        # re-projected into the gesture-start frame's pose, so
-                        # the whole trail lives in one frame's pixel space.
+                        # Re-project the current sample into the gesture-start
+                        # pose so the trail lives in one frame's pixel space.
                         if mapped is not None:
                             comp = headcomp.reproject_norm(
                                 mapped, head_r, state.gesture_start_head_R
@@ -278,12 +269,9 @@ def udp_receiver_loop(sock: socket.socket):
             evt = pkt["event_type"]
             pkt_name = pkt.get("gesture_name") or ""
             with state.gaze_lock:
-                # Suppress "Pending" placeholder events whenever a real (non-Pending)
-                # gesture is already in flight. PinchStrokeCapture on the Unity side
-                # fires Pending START/END/FAIL on every tight pinch, which during a
-                # Translate gesture (e.g. when the user re-pinches to close the area)
-                # would otherwise reset gesture_norm_points and lose the accumulated
-                # gaze trail for Translate.
+                # Unity fires Pending events on every tight pinch; ignoring them
+                # while a real gesture is in flight keeps a Translate re-pinch from
+                # resetting the accumulated gaze trail.
                 if (
                     pkt_name == "Pending"
                     and state.is_gesture_active
@@ -298,14 +286,10 @@ def udp_receiver_loop(sock: socket.socket):
                     state.gesture_name_active = pkt["gesture_name"]
                     state.gesture_norm_points = []
                     state.gaze_logging_frozen = False
-                    # Schedule the targeting frame: the frame showing the
-                    # world AT this instant only ARRIVES GAZE_SCREEN_DELAY_S
-                    # from now (adb pipeline lag), so the stream thread
-                    # fulfils the capture then. Grabbing latest_frame here
-                    # would freeze the world from 267ms BEFORE the gesture --
-                    # often mid-head-turn, with the target off-center.
-                    # Reference pose = head pose NOW (matches that future
-                    # frame's content); trail samples re-project into it.
+                    # The frame showing the world at this instant only arrives
+                    # GAZE_SCREEN_DELAY_S from now, so the stream thread fulfils
+                    # the capture then. Using latest_frame here would freeze the
+                    # world from 267 ms earlier, often mid-head-turn.
                     if config.ENABLE_HEAD_COMPENSATION:
                         state.gesture_start_frame = None
                         state.gesture_start_capture_due = (
@@ -327,26 +311,19 @@ def udp_receiver_loop(sock: socket.socket):
                     from .. import study
                     study.log_event("input_start", "gesture_pinch")
                 elif evt == "READY":
-                    # Compare arming marker: freeze the gaze trail here so the
-                    # "bring hands together" motion that follows is not logged.
-                    # Translate no longer sends READY (the swipe confirmation
-                    # step was removed) -- END alone triggers the DB-based
-                    # translate lookup inside handlers/translate.handle().
+                    # Compare arming: freeze the trail so the "bring hands
+                    # together" motion that follows is not logged.
                     state.gaze_logging_frozen = True
                     print(
                         f"\n[GESTURE] READY name={pkt_name} "
                         f"seq={pkt['seq']} pts_frozen={len(state.gesture_norm_points)}"
                     )
                 elif evt == "END":
-                    # Prefer END's gesture_name over the START-time placeholder
-                    # (Unity GestureRouter sets START name to "Pending" and only
-                    # finalizes the actual gesture name on END after classification).
+                    # END carries the classified name; START is only "Pending".
                     end_name = pkt.get("gesture_name") or state.gesture_name_active
                     from .. import study
-                    # Ask/Save are two-step referents: gesture recognition is
-                    # only the midpoint (question / note dictation follows),
-                    # so it logs as ask_point / save_point and the later
-                    # transcript arrival is the real input_end.
+                    # Ask/Save are two-step: the gesture is only the midpoint, so
+                    # the later transcript arrival is the real input_end.
                     _evt = {"Ask": "ask_point", "Save": "save_point"}.get(
                         end_name, "input_end")
                     study.log_event(_evt, f"gesture_recognized:{end_name}")
@@ -355,10 +332,8 @@ def udp_receiver_loop(sock: socket.socket):
                         f"(start_name={state.gesture_name_active}) "
                         f"seq={pkt['seq']} pts={len(state.gesture_norm_points)}"
                     )
-                    # For gestures shorter than the pipeline delay the start
-                    # frame may still be in flight; ready_at (END + 0.3s) is
-                    # always past due_at, so the main loop can collect it at
-                    # dispatch time via await_start_frame.
+                    # For gestures shorter than the pipeline delay the start frame
+                    # may still be in flight; ready_at is always past due_at.
                     state.pending_gesture_end = {
                         "gesture_name": end_name,
                         "norm_points": list(state.gesture_norm_points),
@@ -447,10 +422,8 @@ def udp_receiver_loop(sock: socket.socket):
 
 
 # =================== ASK_QUESTION VLM PROCESSING ===================
-# When Unity sends ASK_QUESTION, we pair it with the most recently cached Ask target
-# (set by handlers/ask.py at gesture END), build a combined prompt with the user's
-# follow-up question, call the VLM, and push the result back to Unity over the
-# existing VLM_RESULT channel.
+# Pairs the question with the Ask target cached at gesture END, then pushes the
+# VLM answer back over the VLM_RESULT channel.
 ASK_TARGET_TTL_SEC = 120.0  # cached Ask target expires this many seconds after gesture END
 
 

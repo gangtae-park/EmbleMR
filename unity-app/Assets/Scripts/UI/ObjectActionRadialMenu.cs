@@ -88,7 +88,6 @@ public class ObjectActionRadialMenu : MonoBehaviour
         return true;
     }
 
-    // -------- Gaze hover highlight --------
     // The Button ColorBlock only reacts to EventSystem pointers (hand ray);
     // the gaze path bypasses it, so the hovered wedge is tinted directly on
     // its graphic. Both feedbacks can coexist (canvasRenderer tint multiplies

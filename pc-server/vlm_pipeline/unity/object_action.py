@@ -1,23 +1,10 @@
-"""Handle OBJECT_ACTION packets coming from the Unity bubble menu.
+"""Handle OBJECT_ACTION packets from the Unity bubble menu.
 
-The bubble flow already CLIP-matched each YOLO segment to one of the registered
-DB objects when it shipped detections to Unity. When the user picks a wedge
-(Search / Ask / Translate / Compare / Anchor / Save / Capture) on a particular
-bubble, Unity sends OBJECT_ACTION with the matched object_id (plus a second id
-for Compare). Python skips detection entirely and builds the same VlmResultPayload
-shape the corresponding gesture handler would produce -- so the existing
-Unity-side card spawners render the result with no changes.
-
-Position handling on the Unity side: ObjectActionCommandBridge calls
-ResultCardSpawner.OverrideNextSpawnPosition(bubbleWorldPosition) before sending
-the packet, so whatever Python ships back lands exactly on (or between) the
-clicked bubble(s). Per-action depth/gaze_dir in the response is therefore
-optional -- we still fill them with the request's cached anchor when we can,
-but the spawner override is the source of truth.
-
-For Translate and Capture (which inherently need pixel-space data), we run a
-quick YOLO+CLIP pass on the latest ADB frame to locate the target object's
-current bbox/mask. Other actions just need the DB record.
+Bubbles were already CLIP-matched when detections were shipped to Unity, so
+this path skips detection and rebuilds the same VlmResultPayload shape the
+corresponding gesture handler would produce. Unity overrides the spawn
+position with the clicked bubble, so depth/gaze_dir in the response are
+advisory.
 """
 from datetime import datetime
 from typing import Optional
@@ -29,7 +16,6 @@ from . import network
 from ..vision import clip_matcher, object_db, segmentation, target_anchor
 
 
-# ---------- public entry ----------
 
 def process(packet: dict):
     action = (packet.get("action") or "").strip()
@@ -84,7 +70,6 @@ def process(packet: dict):
         _send_fail(action, request_id, f"Unsupported action '{action}'.")
 
 
-# ---------- per-action handlers ----------
 
 def _do_search(obj: dict, request_id: str):
     response = {
@@ -300,7 +285,6 @@ def _do_translate(obj: dict, request_id: str):
     print(f"[OBJECT_ACTION][Translate] sent text={text!r} ko={translation!r}")
 
 
-# ---------- helpers ----------
 
 def _lookup_object(object_id: str) -> Optional[dict]:
     """Resolve a DB object by id; fall back to a name match (CLIP filter used to

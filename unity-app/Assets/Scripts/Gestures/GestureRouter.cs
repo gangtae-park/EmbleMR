@@ -7,21 +7,18 @@ using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 /*
-Single component that drives the unified gesture pipeline.
+Drives the unified gesture pipeline across three gesture families:
 
-- SINGLE-HAND Jackknife gestures (Search / Ask / Anchor):
-1) Right-hand pinch rising edge => start capture; sample HandFeatureSource at minFrameInterval into a buffer.
-2) Falling edge => gesture end. Run JackknifeUnifiedRecognizer ONCE on the pinch-start~release buffer.
-    match                       -> SendGestureEvent(name, END) + RECOGNIZED
-    no match / buffer too short -> SendGestureEvent(Pending, END) + FAIL
-   No time-window, no periodic classification: the user's release delimits the gesture, so trailing idle motion never enters the buffer.
+- Jackknife trajectory gestures (Search / Ask / Anchor): a right-hand pinch
+  delimits the buffer and the recognizer runs ONCE on release. There is no
+  time window or periodic classification, so trailing idle motion never
+  enters the buffer.
+- Two-hand Compare: left pinch while the right is held, then the two index
+  tips coming within handsTogetherDistance.
+- HandPoseRecognizer postures (Save / Capture / Translate).
 
-- TWO-HAND gestures (Compare): left pinch rising edge while right is held => READY; the two INDEX-TIP Transforms (rightIndexTip / leftIndexTip assigned in Inspector) coming within handsTogetherDistance => RECOGNIZED.
-
-- HandPose gestures (Save / Capture / Translate) driven by HandPoseRecognizer:
-    Save     : left palm open + right index scribble on palm.
-    Capture  : both hands framing L-shape, held for cameraHoldSeconds.
-    Translate: right thumb+index "C" pose (TranslateStart) => START (rightIndexTip world position snapshotted). Recognizer distinguishes Start vs End using the SAME base checks (extension / curl / palm-left) and inverts only the thumb-index-gap: gap >= translateThumbIndexGapMin => Start, gap < min => End. So a smooth close transitions Start -> End without a None gap. The closing pinch InputAction is EXCLUDED from Jackknife because the rising-edge branch is gated by !translatePending. Base-pose failure (extension out of range, curl lost, palm rotated off) => FAIL.
+Translate's rising edge is gated by !translatePending so its closing pinch
+never reaches the Jackknife branch.
 */
 
 public class GestureRouter : MonoBehaviour
@@ -119,12 +116,9 @@ public class GestureRouter : MonoBehaviour
     public int BufferFrameCount => bufferFrameCount;
     public bool IsPinchSuppressed => pinchSuppressed;
 
-    // External components (e.g. CaptureManager while the shutter card is open,
-    // or any other subsystem that needs the same pinch action for its own
-    // meaning) call this to gate off the Jackknife pinch rising edge. The
-    // reason string is stored on the inspector for debugging only. Only ONE
-    // suppression source is supported right now -- if multiple sources ever
-    // need to overlap we'd need a refcount or a token-set.
+    // Lets another component (e.g. CaptureManager) claim the pinch action.
+    // Only one suppression source is supported; overlapping sources would need
+    // a refcount.
     public void SetPinchSuppressed(bool suppressed, string reason = "")
     {
         if (pinchSuppressed == suppressed && pinchSuppressReason == reason) return;
@@ -165,20 +159,15 @@ public class GestureRouter : MonoBehaviour
 
     void OnDisable()
     {
-        // Mode change can fire while the user is mid-pinch (e.g. they pinched
-        // the dropdown to switch to UI Interaction). Without this cleanup,
-        // Python receives a START packet but no terminator -- the gesture
-        // hangs until the cached state ages out. Force a FAIL on every
-        // pending branch so the backend cleanly drops the in-flight session.
+        // A mode change mid-pinch would leave Python with a START and no
+        // terminator, so force a FAIL on every pending branch.
         if (capturing) FinishWithReject("router_disabled");
         if (compareReady) FinishCompareCancel("router_disabled");
         if (savePending) FinishSaveCancel("router_disabled");
         if (cameraPending) FinishCameraCancel("router_disabled");
         if (translatePending) FinishTranslateCancel("router_disabled");
-        // Clear pinchSuppressed on disable so a stale suppression can't outlive
-        // a scene reload. External components (CaptureManager, ...) are
-        // expected to re-issue SetPinchSuppressed(true) on re-enable if their
-        // suppressive state is still active.
+        // Clear suppression so it cannot outlive a scene reload; owners
+        // re-issue it on re-enable.
         if (pinchSuppressed) SetPinchSuppressed(false, "router_disabled");
 
         // Reset edge-trigger latches so a still-held pinch doesn't get
@@ -199,13 +188,9 @@ public class GestureRouter : MonoBehaviour
         bool rightPressed = ReadPressed(pinchAction);
         bool leftPressed = ReadPressed(leftPinchAction);
 
-        // Translate end is now POSE-based: HandPoseRecognizer distinguishes
-        // TranslateStart (C open) from TranslateEnd (C closed, gap < min) using
-        // the same base checks, so a smooth closing motion transitions cleanly
-        // Start -> End. The Jackknife rising-edge branch below is gated by
-        // !translatePending, which means the closing-pinch InputAction that
-        // fires when the fingers meet is naturally excluded from Jackknife --
-        // no state-side end check needed here.
+        // Translate ends on pose, not on the pinch action: the rising-edge
+        // branch below is gated by !translatePending, so the closing pinch is
+        // naturally excluded from Jackknife.
         EvaluatePoseRecognition();
 
         if (compareReady)
@@ -216,14 +201,10 @@ public class GestureRouter : MonoBehaviour
         {
             if (rightPressed && !_wasPressed && !capturing && !translatePending && !pinchSuppressed && Time.time >= pinchCooldownUntil)
             {
-                // Gate the rising edge so a pinch aimed at a card button, an
-                // anchor pin, or a sticky note doesn't kick off a phantom
-                // gesture. Two pipelines to consult:
-                //   * UI: EventSystem's tracked-device pointer state (cards).
-                //   * XR: XRInteractionManager hover state (anchor pin +
-                //     StickyNote both use XRSimpleInteractable, which routes
-                //     hover through the interaction manager -- NOT
-                //     EventSystem -- so the UI check alone missed them).
+                // A pinch aimed at a card, pin, or note must not start a
+                // gesture. Both pipelines need checking: EventSystem covers
+                // cards, but XRSimpleInteractable hover (pins, notes) routes
+                // through XRInteractionManager instead.
                 if (suppressGestureWhenPinchOverUI)
                 {
                     string blockedBy = null;
@@ -249,20 +230,15 @@ public class GestureRouter : MonoBehaviour
             {
                 if (leftPressed && !_leftWasPressed)
                 {
-                    // Left rising edge takes priority over the right release
-                    // edge -- if both happen on the same tick we still enter
-                    // Compare mode, and UpdateCompareReady will cancel if the
-                    // right hand is already unpressed.
+                    // Left rising edge wins over a same-tick right release, so
+                    // Compare still arms; UpdateCompareReady cancels if needed.
                     EnterCompareReady();
                 }
                 else if (!rightPressed && _wasPressed)
                 {
-                    // Falling edge = gesture end. Grab one final frame so the
-                    // buffer covers motion right up to the release, then hand
-                    // the full pinch-hold trajectory to Jackknife exactly once.
-                    // Release sound fires here (not inside FinishCaptureOnRelease)
-                    // so the user hears the pinch-end cue regardless of whether
-                    // classification matches or rejects.
+                    // Gesture end. One final frame covers motion up to the
+                    // release. The cue fires here, not in FinishCaptureOnRelease,
+                    // so it plays whether or not classification matches.
                     ContinueCapture();
                     PlayFeedback(deactivationClip);
                     FinishCaptureOnRelease();
@@ -301,10 +277,8 @@ public class GestureRouter : MonoBehaviour
         try { OnCaptureStarted?.Invoke(); } catch (Exception e) { Debug.LogError(e); }
     }
 
-    // Append one feature frame if the sampling interval has elapsed. The pinch
-    // release edge (handled in Update) is what ends the capture -- there is no
-    // fixed window and no periodic classification anymore, so trailing idle
-    // motion never enters the buffer.
+    // Append one feature frame per sampling interval. The release edge ends the
+    // capture, so trailing idle motion never enters the buffer.
     void ContinueCapture()
     {
         float now = Time.time;
@@ -378,10 +352,8 @@ public class GestureRouter : MonoBehaviour
         handsDistance = -1f;
         lastRecognized = "";
         Debug.Log($"[Study Log][GestureRouter] READY: '{compareGestureName}'");
-        // READY is a distinct marker for Compare: the Python side freezes the
-        // gaze trail here so the "bring hands together" motion that follows
-        // adds no gaze points. END is deliberately withheld until FinishCompareMatch
-        // so the compare.handle handler doesn't run before the hands actually meet.
+        // READY freezes the gaze trail on the Python side; END is withheld until
+        // the hands actually meet so compare.handle does not run early.
         SendEvent(compareGestureName, "READY");
         // Left-pinch confirmation cue: the second hand arming Compare deserves
         // the same activation feedback as any gesture start.
@@ -426,10 +398,8 @@ public class GestureRouter : MonoBehaviour
         compareReady = false;
         lastRecognized = compareGestureName;
         Debug.Log($"[Study Log][GestureRouter] RECOGNIZED: '{compareGestureName}'");
-        // END is what schedules Python's compare.handle -- it's fired NOW,
-        // not at READY, because the hands-together moment is the actual
-        // gesture completion. RECOGNIZED follows the END+RECOGNIZED convention
-        // the other pose gestures use.
+        // The hands-together moment is the real completion, so END fires here
+        // rather than at READY.
         SendEvent(compareGestureName, "END");
         SendEvent(compareGestureName, "RECOGNIZED");
         try { OnCaptureRecognized?.Invoke(compareGestureName); } catch (Exception e) { Debug.LogError(e); }
@@ -460,12 +430,9 @@ public class GestureRouter : MonoBehaviour
         catch (Exception e) { Debug.LogError($"[GestureRouter] poseRecognizer.Evaluate threw: {e}"); }
         lastPoseResult = kind.ToString();
 
-        // While translatePending is true, retry with the LOOSE hold check
-        // whenever the strict enter check said None. This lets the palm
-        // orientation and the index max-extension drift mid-sweep (which they
-        // naturally do as the arm moves) without breaking the gesture. Only a
-        // real base failure (thumb/index below MIN ext, or middle/ring/little
-        // uncurling) will still surface as None -> cancel.
+        // Once translate is pending, fall back to the loose hold check so palm
+        // orientation and index extension may drift as the arm moves; only a
+        // real base failure cancels.
         if (translatePending && kind == HandPoseKind.None)
         {
             HandPoseKind hold = HandPoseKind.None;

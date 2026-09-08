@@ -100,7 +100,6 @@ public class SaccadicTaskController : MonoBehaviour
     Vector3 UvToLocal(float u, float v) =>
         new Vector3(Mathf.Lerp(_xMin, _xMax, u), Mathf.Lerp(_yTop, _yBottom, v), _zLocal);
 
-    // ---------- Test Start target (dot-prefab based pinch-hold button) ----------
 
     void SpawnStartTarget()
     {
@@ -165,7 +164,6 @@ public class SaccadicTaskController : MonoBehaviour
         }
     }
 
-    // ---------- The task itself ----------
 
     IEnumerator RunTask()
     {
@@ -247,7 +245,6 @@ public class SaccadicTaskController : MonoBehaviour
             Destroy(col);
     }
 
-    // ---------- Floating label (runtime 3D TMP, faces the same way as the grid) ----------
 
     void ShowLabel(string text, Vector3 localPos)
     {

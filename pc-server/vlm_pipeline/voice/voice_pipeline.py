@@ -1,28 +1,10 @@
-"""Voice-command routing -- GazePointAR-style call grounded in the object DB.
+"""Voice-command routing: one GPT call per utterance, grounded in the object DB.
 
-Bridges the /voice_command HTTP endpoint to one GPT call per utterance:
-
-  1. Question end -> the frame captured at request arrival and THE single
-     capture-moment gaze pixel: state.latest_gaze_norm read at the same
-     instant, which is delay-aligned to the adb frame content (no head
-     compensation -- one instantaneous point on that exact frame). The
-     Unity-sent trail / listen-start snapshot are fallbacks only.
-  2. YOLO picks the segment at the gaze pixel and CLIP matches it against
-     object_db -- same target selection the gesture handlers use. The DB
-     fields of the match (name / result_search / text_original /
-     result_translate) become the {db_info} ground-truth block; a miss
-     becomes an explicit "no match, use the image" note.
-  3. ONE GPT call with the full frame + gaze text + DB block + verbatim
-     transcript (config.VOICE_COMMAND_PROMPT). The model resolves the
-     pronoun, classifies the seven-way intent, and answers grounded in the
-     DB fields.
-  4. The result is sent to Unity as one VLM_RESULT whose `gesture` field is
-     the classified intent, so ResultCardSpawner shows the matching card.
-  5. The voice request context (request_id, gaze pixel) is published to a
-     module singleton so network.send_vlm_result_to_unity can stamp every
-     outbound VLM_RESULT with the request_id -- this is what lets Unity's
-     CaptureContextRegistry snap the response card to the pose registered
-     at listen-start.
+The gaze pixel is read at request arrival so it is delay-aligned to the ADB
+frame. YOLO + CLIP resolve the target; the DB match, or an explicit "no match,
+use the image" note, becomes the {db_info} block of VOICE_COMMAND_PROMPT. The
+single GPT call resolves the pronoun, classifies the seven-way intent, and
+answers; the intent is returned to Unity as the `gesture` field of a VLM_RESULT.
 """
 import threading
 import time
@@ -41,15 +23,10 @@ CANONICAL_INTENTS = (
 )
 
 
-# =========================================================================
-# Active voice context (consumed by network._stamp_voice_request_id)
-# =========================================================================
-# We can't use threading.local() here because downstream sends may happen on
-# other threads. Instead we use a lock-guarded module singleton with a short
-# TTL: dispatch publishes the context, and any send_vlm_result_to_unity that
-# runs within TTL_SECONDS picks it up. For a single-user study the race
-# window (two overlapping voice runs) is effectively impossible, so this
-# stays simple.
+# Active voice context, consumed by network._stamp_voice_request_id.
+# threading.local() will not work because sends happen on other threads, so
+# this is a lock-guarded singleton with a short TTL. Overlapping voice runs
+# would race, which cannot happen in a single-user study.
 _CONTEXT_TTL_SECONDS = 15.0
 _context_lock = threading.Lock()
 _current_context: Optional[dict] = None
@@ -136,10 +113,8 @@ def dispatch(
     )
     _publish_context(request_id, gaze_pixel, gaze_tracked)
 
-    # YOLO + CLIP at the gaze pixel -> DB ground truth for the prompt.
-    # (Runs BEFORE the GPT call on purpose: a parallel variant was tried and
-    # reverted -- without the DB block in the prompt, Ask answers lose their
-    # grounding and drift.)
+    # Must run BEFORE the GPT call: a parallel variant was tried and reverted,
+    # because without the DB block in the prompt, Ask answers lose grounding.
     db_info, db_meta, target_bbox, matched_obj, yolo_items = _lookup_db_target(
         frame_bgr, gaze_pixel
     )
@@ -186,11 +161,8 @@ def dispatch(
     study.log_event("intent_classified", f"{intent} vlm_ms={elapsed_ms:.0f}")
 
     if intent == "Ask":
-        # Open-ended questions answer via the SAME two-phase machinery as
-        # gesture/UI Ask (ASK_REFERENCE_PROMPT + web_search on the Responses
-        # API), so out-of-DB questions get real answers instead of "not in
-        # the DB". The single call above only supplied the classification;
-        # its answer is discarded.
+        # Reuse the gesture/UI Ask machinery so out-of-DB questions get real
+        # answers. The call above only supplied the classification.
         _delegate_voice_ask(transcript, frame_bgr, target_bbox, matched_obj,
                             yolo_items, db_meta, gaze_pixel)
         _publish_target_canvas(_render_debug_canvas(
@@ -216,11 +188,8 @@ def dispatch(
     if intent == "Save" and note_content:
         response["note_text"] = note_content
 
-    # Unity's cards read intent-specific fields (SearchResultCard shows
-    # response.result_search, TranslateResultCard shows response.name +
-    # response.translation, CompareResultCard shows name_a/name_b +
-    # compare_rows) -- fill them from the DB so the voice path surfaces the
-    # same pre-authored content as the gesture path.
+    # Fill the intent-specific fields Unity's cards read, so the voice path
+    # surfaces the same content as the gesture path.
     if matched_obj is not None:
         if matched_obj.get("name"):
             response["name"] = matched_obj["name"]
@@ -241,10 +210,8 @@ def dispatch(
             db_meta["second_bbox"] = list(second_bbox)
             db_meta["second_object_id"] = second_obj.get("id")
 
-    # Anchor the card to the ACTUAL object (gaze_dir + metric depth), same as
-    # the gesture handlers do. Without this the payload has no depth_meters,
-    # and Unity falls back to a fixed distance along the listen-start gaze --
-    # which is why voice cards used to drift off-object.
+    # Anchor to the actual object; without depth_meters Unity falls back to a
+    # fixed distance and the card drifts off-object.
     if target_bbox is not None:
         from ..vision import target_anchor
         target_mask = None

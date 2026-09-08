@@ -3,33 +3,13 @@ using System.Text;
 using UnityEngine;
 
 /*
-SearchResultCardSpawner
+Single dispatcher for every referent's result card, keyed on payload.gesture.
+The class name is legacy (it once handled Search only) and is kept so existing
+scene references do not break.
 
-Single dispatcher for every referent's result card. Despite the legacy class
-name (kept to avoid breaking scene references), this now handles ALL gestures
-that produce a card -- not just Search.
-
-Responsibilities:
-
-  1) On every gesture END from GestureRouter, snapshot the user's
-     gaze world position. The card spawn position is THIS snapshot + a fixed
-     right-and-up offset, so cards always appear where the user was looking
-     plus a bit upper-right, never moving once placed.
-
-  2) On every VlmResultPayload from VlmResultReceiver, dispatch by payload.gesture:
-
-       "Search"            -> spawn SearchResultCard with (name, result_search)
-       "Ask"  + no answer  -> spawn AskQuestionCard with name; wait for the
-                              user's voice-question via card.OnQuestionSubmitted;
-                              pass the captured question to MsgSender.SendAskQuestion
-       "Ask"  + with answer-> destroy any AskQuestionCard, spawn AskResultCard
-       "VoiceAsk"         -> spawn a voice result card directly; never spawn
-                              the listening AskQuestionCard from a server response
-       other gestures     -> spawn compact generic cards using the mapping in
-                              HandleResult without changing backend semantics
-
-  3) replacePreviousCard = true ensures only one card is alive at a time, so a
-     new gesture cleanly replaces the previous result on screen.
+Cards spawn at the gaze position snapshotted at gesture END, offset up and to
+the right, and never move afterwards. replacePreviousCard keeps at most one
+card alive at a time.
 */
 
 public class ResultCardSpawner : MonoBehaviour
@@ -147,11 +127,8 @@ public class ResultCardSpawner : MonoBehaviour
         if (gestureRouter != null) gestureRouter.OnCaptureStarted -= HandleGestureStarted;
     }
 
-    // ---------- gaze snapshot at gesture START ----------
-    // The Mac side now targets on the frame frozen at gesture START and sends
-    // the anchor direction/depth in THAT camera's frame, so the world-space
-    // reconstruction must use the START-time camera pose. Unity's pose at the
-    // START event equals the reference pose Python uses (no adb lag locally).
+    // Python anchors in the frame frozen at gesture START, so world-space
+    // reconstruction must use the START-time camera pose.
 
     void HandleGestureStarted()
     {
@@ -186,15 +163,10 @@ public class ResultCardSpawner : MonoBehaviour
             Debug.Log($"[ResultCardSpawner] {reason} -> gaze snapshot cam={_lastGazeSnapshot.cameraPos} dir={_lastGazeSnapshot.gazeDirWorld}");
     }
 
-    /// <summary>Consumed once by the next ComputeObjectWorldPosition call so the
-    /// upcoming card spawns exactly at the supplied world position (used by the
-    /// bubble-menu flow: cards should land at the clicked bubble, not where the
-    /// payload's gaze_dir + depth happen to project to).
-    ///
-    /// Also synthesises a GazeSnapshot from the current camera so the per-policy
-    /// offset (group A right/up/toward-user, Anchor above) still has well-defined
-    /// directions. Without this, the spawn collapses to the raw override point
-    /// and follow-ups like sticky notes / anchor pins visually overlap the bubble.</summary>
+    /// <summary>Pins the next card to a given world position, used by the bubble
+    /// menu so cards land on the clicked bubble. Also synthesises a GazeSnapshot so
+    /// the per-policy offset still has defined directions; without it the spawn
+    /// collapses onto the bubble itself.</summary>
     public void OverrideNextSpawnPosition(Vector3 worldPos)
     {
         _overrideNextSpawnPosition = worldPos;
@@ -293,7 +265,6 @@ public class ResultCardSpawner : MonoBehaviour
         }
     }
 
-    // ---------- result dispatch ----------
 
     void HandleResult(VlmResultReceiver.VlmResultPayload payload)
     {
@@ -303,13 +274,9 @@ public class ResultCardSpawner : MonoBehaviour
         if (gesture == "ObjectUI") return;
         if (gesture == "StudyCountdown") return;  // handled by StudySessionController
 
-        // User-study milestone: the moment a result reaches the card layer.
-        // Two exceptions route through their own hooks instead:
-        //   - Ask's phase-1 'object_recognized' payload only opens the
-        //     AskQuestionCard; the AskResultCard logs from SpawnStreamingAskCard.
-        //   - Save's ok payloads only open the SaveNoteCard input UI (or, for
-        //     voice, commit directly); the StickyNote spawn logs from
-        //     NoteManager.SpawnSticky.
+        // Study milestone: a result reached the card layer. Ask and Save log
+        // from their own hooks instead, since their first payload only opens an
+        // input card.
         bool saveHandledByNoteManager = gesture == "Save" && payload.status == "ok";
         if (payload.stage != "object_recognized" && !saveHandledByNoteManager)
             MsgSender.Instance?.SendStudyEvent("result_card_spawn", $"{gesture}/{payload.status}");
@@ -402,7 +369,6 @@ public class ResultCardSpawner : MonoBehaviour
         }
     }
 
-    // ---------- Save ----------
 
     void DispatchSave(VlmResultReceiver.VlmResultPayload payload)
     {
@@ -428,10 +394,8 @@ public class ResultCardSpawner : MonoBehaviour
             ? Quaternion.LookRotation(cam.transform.forward, Vector3.up)
             : Quaternion.identity;
 
-        // Voice Save shortcut: when Python's classifier parsed a note body
-        // out of the transcript (e.g. "3시 회의라고 저장해줘"), it lands in
-        // response.note_text. Commit the sticky directly so the user
-        // doesn't have to re-type what they already said.
+        // Voice Save: when the classifier already parsed a note body from the
+        // transcript, commit the sticky directly instead of asking again.
         string preFilledNote = payload.response.note_text ?? "";
         if (!string.IsNullOrEmpty(preFilledNote))
         {
@@ -457,7 +421,6 @@ public class ResultCardSpawner : MonoBehaviour
             Debug.Log($"[ResultCardSpawner] Save -> NoteManager.BeginNote(name='{payload.response.name}', id='{payload.response.object_id}').");
     }
 
-    // ---------- Capture ----------
 
     void DispatchCapture(VlmResultReceiver.VlmResultPayload payload)
     {
@@ -494,7 +457,6 @@ public class ResultCardSpawner : MonoBehaviour
             Debug.Log($"[ResultCardSpawner] Capture -> CaptureManager.BeginCapture(name='{payload.response.name}', bbox={(bbox != null ? string.Join(",", bbox) : "null")}, frame={(frameSize != null ? string.Join("x", frameSize) : "null")}).");
     }
 
-    // ---------- Anchor ----------
 
     void SpawnAnchor(VlmResultReceiver.VlmResultPayload payload)
     {
@@ -561,7 +523,6 @@ public class ResultCardSpawner : MonoBehaviour
         }
     }
 
-    // ---------- Translate ----------
 
     void SpawnTranslateResult(VlmResultReceiver.VlmResultPayload payload)
     {
@@ -606,7 +567,6 @@ public class ResultCardSpawner : MonoBehaviour
         }
     }
 
-    // ---------- Compare ----------
 
     void SpawnCompareResult(VlmResultReceiver.VlmResultPayload payload)
     {
@@ -660,7 +620,6 @@ public class ResultCardSpawner : MonoBehaviour
         return idx > 0 && idx + 4 < pairName.Length ? pairName.Substring(idx + 4) : "";
     }
 
-    // ---------- Search ----------
 
     void SpawnSearchResult(VlmResultReceiver.VlmResultPayload payload)
     {
@@ -681,7 +640,6 @@ public class ResultCardSpawner : MonoBehaviour
             Debug.Log($"[ResultCardSpawner] spawned SearchResultCard name='{payload.response.name}'");
     }
 
-    // ---------- Ask (two-step) ----------
 
     void SpawnVoiceResultCard(VlmResultReceiver.VlmResultPayload payload)
     {
@@ -822,12 +780,9 @@ public class ResultCardSpawner : MonoBehaviour
             Debug.Log($"[ResultCardSpawner] spawned AskResultCard name='{payload.response.name}'");
     }
 
-    // ---------- Streaming LLM output (Ask + Translate) ----------
 
-    // Tracks the currently-streaming Ask card so appending deltas doesn't have
-    // to search _currentCard every packet -- and stays consistent even if the
-    // user replaces _currentCard with something else mid-stream (in which case
-    // we just stop appending).
+    // Tracked separately from _currentCard so deltas keep appending to the right
+    // card, and stop cleanly if the user replaces it mid-stream.
     private AskResultCard _streamingAskCard;
     private string _streamingAskStreamId;
     private string _streamingAskQuestion;
@@ -864,13 +819,10 @@ public class ResultCardSpawner : MonoBehaviour
         }
     }
 
-    // ---- Ask streaming ----
     void HandleAskStreamDelta(VlmResultReceiver.VlmStreamDeltaPayload payload)
     {
-        // First delta of a new stream: replace whichever card is showing (typically
-        // the AskQuestionCard the user just submitted from) with a fresh
-        // AskResultCard at the same world position so streaming visibly starts
-        // right where they were looking.
+        // First delta: swap the showing card for a fresh AskResultCard at the same
+        // world position, so streaming starts where the user was looking.
         if (_streamingAskCard == null || _streamingAskStreamId != payload.stream_id)
         {
             SpawnStreamingAskCard(payload);
@@ -887,10 +839,8 @@ public class ResultCardSpawner : MonoBehaviour
             return;
         }
 
-        // Anchor: if the current card is the AskQuestionCard from phase 1, keep
-        // its world position; otherwise fall back to whatever the seq=0
-        // delta's target_meta produces (translated through a synthetic
-        // VlmResultPayload since ComputeCardSpawnPosition expects that shape).
+        // Keep the phase-1 card's position when there is one; otherwise derive it
+        // from the seq=0 delta's target_meta.
         Vector3 spawnPos;
         if (_currentCard != null)
         {
@@ -952,7 +902,6 @@ public class ResultCardSpawner : MonoBehaviour
             Debug.Log($"[ResultCardSpawner] Ask stream ended status={payload.status} len={(finalAnswer != null ? finalAnswer.Length : 0)}");
     }
 
-    // ---- Translate streaming ----
     void HandleTranslateStreamDelta(VlmResultReceiver.VlmStreamDeltaPayload payload)
     {
         // TranslateResultCard is already spawned by the earlier OCR-stage
@@ -986,7 +935,6 @@ public class ResultCardSpawner : MonoBehaviour
             Debug.Log($"[ResultCardSpawner] Translate stream ended status={payload.status} len={(finalTranslation != null ? finalTranslation.Length : 0)}");
     }
 
-    // ---------- Generic mapped panels ----------
 
     void SpawnGenericResult(VlmResultReceiver.VlmResultPayload payload, ARPanelLayoutKind layoutKind)
     {
@@ -1129,7 +1077,6 @@ public class ResultCardSpawner : MonoBehaviour
             payload != null ? payload.reason : "");
     }
 
-    // ---------- helpers ----------
 
     public void ClearVoiceListeningCards(string reason = "cleanup")
     {

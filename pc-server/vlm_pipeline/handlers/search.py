@@ -109,7 +109,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
         )
         return empty
 
-    # ---- YOLO segment selection ----
     yolo_items = segmentation.run_yolo(captured_frame)
     target = None
     target_source = "NONE"
@@ -140,7 +139,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
         )
         return overlay
 
-    # ---- CLIP query crop -- masked when available ----
     try:
         crop_for_clip = clip_matcher.prepare_query_crop(target, captured_frame)
     except Exception as exc:

@@ -89,7 +89,6 @@ public class CalibSender : MonoBehaviour
         client = null;
     }
 
-    // ---------- Hold lifecycle (called from CalibrationDot) ----------
 
     public void BeginCalibrationHold(int dotIndex)
     {
@@ -118,7 +117,6 @@ public class CalibSender : MonoBehaviour
         activeCalibrationDotIndex = -1;
     }
 
-    // ---------- Saccadic evaluation task (called from SaccadicTaskController) ----------
 
     public void SendSaccadeBegin(int numFixations)
     {
@@ -151,7 +149,6 @@ public class CalibSender : MonoBehaviour
         SendPacket(msg);
     }
 
-    // ---------- Per-frame stream ----------
 
     void Update()
     {
@@ -203,7 +200,6 @@ public class CalibSender : MonoBehaviour
         SendPacket(msg);
     }
 
-    // ---------- Wire ----------
 
     private void SendControlPacket(string eventType, int dotIndex)
     {

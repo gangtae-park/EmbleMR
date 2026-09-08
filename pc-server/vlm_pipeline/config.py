@@ -20,8 +20,7 @@ TARGET_WINDOW = "Target Result"      # header label drawn on the right pane
 COMBINED_WINDOW = "MacProgram"       # single OS window that holds both panes
 CANVAS_W, CANVAS_H = 1100, 1000
 STREAM_W, STREAM_H = 1100, 1000
-# Header bar height reserved at the top of each pane for the label -- keeps the
-# label text out of the actual canvas so gaze/target overlays stay unobstructed.
+# Reserved label strip, so overlays are never drawn under the pane label.
 PANE_HEADER_H = 32
 
 POINT_RADIUS = 8
@@ -48,11 +47,9 @@ def build_ffmpeg_cmd(width: int, height: int):
 
 
 # =================== Gaze / Gesture timing ===================
-# The adb screenrecord pipeline lags the UDP gaze/pose stream by ~8 frames
-# (~267ms @30fps, measured with pilot_data debug frames). Gaze that gets
-# MAPPED ONTO THE STREAMED SCREEN (live dot, gesture trail -> target bbox)
-# is therefore taken from this long ago, so it lines up with what the frame
-# actually shows. Gesture/pinch event flags are NOT delayed.
+# The ADB screenrecord pipeline lags the UDP gaze stream by ~267 ms (~8 frames
+# at 30 fps, measured). Gaze mapped onto the streamed screen is therefore read
+# from that far back so it lines up with the frame. Event flags are NOT delayed.
 GAZE_SCREEN_DELAY_S = 8.0 / 30.0
 
 # Head-rotation compensated targeting: freeze the frame at gesture START and
@@ -197,7 +194,6 @@ Style:
   web search, say so plainly.
 """
 
-# -------- Voice command: GazePointAR-style single multimodal call --------
 # Voice Input mode: question end -> scene + gaze captured -> YOLO picks the
 # segment at the gaze pixel and CLIP matches it against object_db -> ONE GPT
 # call carrying the frame, the gaze pixel ({gaze_info}), the DB lookup result

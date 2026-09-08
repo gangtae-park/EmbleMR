@@ -41,7 +41,6 @@ public class NetworkSettings : ScriptableObject
     public string voiceCommandPath = "/voice_command";
     public string objectUiPath = "/object_ui";
 
-    // -------- Convenience URL builders --------
     public string AskVoiceUrl     => BuildHttpUrl(askVoicePath);
     public string VoiceCommandUrl => BuildHttpUrl(voiceCommandPath);
     public string ObjectUiUrl     => BuildHttpUrl(objectUiPath);
@@ -52,7 +51,6 @@ public class NetworkSettings : ScriptableObject
         return $"http://{serverIP}:{voiceHttpPort}{p}";
     }
 
-    // -------- Runtime singleton --------
     // Loaded lazily from Assets/Resources/NetworkSettings.asset. Cached to
     // avoid a Resources hit per access. Returns null if the asset is missing.
     static NetworkSettings _cached;

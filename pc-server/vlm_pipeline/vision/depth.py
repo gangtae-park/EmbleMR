@@ -1,19 +1,7 @@
-"""Monocular metric depth estimation via Depth Anything V2.
+"""Monocular metric depth via Depth Anything V2 (metric, indoor), in metres.
 
-Wraps the HuggingFace `transformers` checkpoint
-  depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf
-which returns per-pixel depth in metres for indoor scenes (the study setup).
-
-The module imports torch/transformers lazily so the rest of the pipeline keeps
-working in environments where the deps aren't installed yet — `is_ready()`
-reflects whether depth estimation is actually usable.
-
-Typical usage from a handler:
-
-    depth_map = depth.estimate(frame_bgr)
-    if depth_map is None:
-        return None
-    d = depth.median_depth_in_mask(depth_map, mask_bool)  # metres
+torch/transformers are imported lazily, so is_ready() reports whether depth
+estimation is actually available.
 """
 
 import threading

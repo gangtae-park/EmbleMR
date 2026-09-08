@@ -88,12 +88,9 @@ def _draw_live_canvas():
         g = state.latest_gaze_norm
         tracked = state.latest_is_tracked
         active = state.is_gesture_active
-        # With head compensation the trail lives on the RIGHT pane (in the
-        # start frame's coordinates); drawing it here would misalign whenever
-        # the head moves. Legacy path (no head pose -> old 7-field sender)
-        # keeps the old behaviour. gesture_start_head_R is the head-comp
-        # marker: set for the whole gesture, even while the delay-aligned
-        # start frame is still in flight.
+        # Under head compensation the trail lives on the right pane in the
+        # start frame's coordinates, so drawing it here would misalign on any
+        # head movement.
         active_pts = (
             list(state.gesture_norm_points)
             if active and state.gesture_start_head_R is None
@@ -161,7 +158,6 @@ def _draw_gesture_canvas():
 
 
 def main():
-    # ---- one-time init ----
     load_ridge_model()
     load_yolo_model()
     load_clip_model()
@@ -171,30 +167,22 @@ def main():
     init_unity_sender_socket()
     start_voice_server_thread()
 
-    # Force-load the depth-anything weights here so the FIRST gesture doesn't
-    # eat the ~1.5s transformers weights load. Cheap after this call; no-op on
-    # subsequent invocations.
+    # Preload the depth weights so the first gesture doesn't pay the ~1.5 s load.
     depth_module.preload()
 
-    # Warm the OpenAI streaming connection in the background (TLS handshake +
-    # HTTP/2 setup + any server-side caches). Runs in a daemon thread so it
-    # doesn't block the UI from appearing; the first real Ask/Translate stream
-    # gets a hot connection.
+    # Warm the OpenAI connection in a daemon thread so the first stream is hot.
     threading.Thread(
         target=warm_up_stream_client,
         name="vlm-warmup",
         daemon=True,
     ).start()
 
-    # ---- UDP receive socket (Unity -> Python) ----
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((config.HOST, config.PORT))
 
-    # ---- background threads ----
     threading.Thread(target=stream_reader_loop, daemon=True).start()
     threading.Thread(target=udp_receiver_loop, args=(sock,), daemon=True).start()
 
-    # ---- OpenCV window (single, split horizontally into two panes) ----
     cv2.namedWindow(config.COMBINED_WINDOW, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(
         config.COMBINED_WINDOW,
@@ -205,17 +193,14 @@ def main():
 
     print(f"Listening on UDP {config.HOST}:{config.PORT}. Press ESC to quit.")
 
-    # Right pane hold: after gesture END the frozen START frame (with its
-    # trail) stays visible until the handler result actually replaces it,
-    # instead of flashing the previous result during the dispatch delay.
+    # Hold the frozen START frame until the handler result replaces it, rather
+    # than flashing the previous result during the dispatch delay.
     held_gesture_canvas = None
 
     try:
         while True:
-            # 1) Drain pending gesture END -- snapshot frame + run handler.
-            # Skip the dispatch when the END just carries the "Pending" placeholder
-            # (Unity sends this on a Jackknife reject) so the previous successful
-            # result stays on screen for debugging.
+            # Drain pending gesture END. "Pending" means a Jackknife reject, so
+            # skip dispatch and leave the previous result on screen.
             pending = _consume_pending_gesture()
             if pending is not None:
                 gname = pending["gesture_name"] or "Unknown"
@@ -223,10 +208,8 @@ def main():
                     print(f"[Main] skipping dispatch for placeholder END name={gname!r}; keeping previous canvas")
                     held_gesture_canvas = None  # no result coming; release the hold
                 else:
-                    # Head-comp targeting: prefer the frame frozen at gesture
-                    # START (the trail was re-projected into ITS camera pose).
-                    # Fall back to a fresh END-time capture when the snapshot
-                    # is missing (legacy sender, startup edge).
+                    # Prefer the frame frozen at START, since the trail was
+                    # re-projected into its camera pose.
                     captured = pending.get("start_frame")
                     if captured is None and pending.get("await_start_frame"):
                         # Gesture ended before the delay-aligned frame arrived;
@@ -257,9 +240,8 @@ def main():
                 print(f"[Main] FAIL drained name={fail_name}; keeping previous canvas")
                 held_gesture_canvas = None  # gesture died; drop the held frame
 
-            # 3) Render both panes into the single combined window. While a
-            # gesture is in flight the right pane shows the frozen START frame
-            # with the compensated trail; otherwise the last handler result.
+            # Render both panes: during a gesture the right pane shows the frozen
+            # START frame with its trail, otherwise the last handler result.
             live_canvas = _draw_live_canvas()
             gesture_canvas = _draw_gesture_canvas()
             if gesture_canvas is not None:

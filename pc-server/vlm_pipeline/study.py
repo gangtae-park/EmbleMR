@@ -1,30 +1,13 @@
-"""User-study session logging (events + gaze/head stream).
+"""User-study session logging: one event CSV and one 30 Hz gaze/head CSV per run.
 
-Armed by the researcher panel: study_control.py owns the participant number
-and ships it as `STUDY,PNUM,<n>` (and as the 5th field of every START). The
-first pnum that arrives arms the logger; until then every call is a no-op,
-so normal development runs of app.py produce no files.
+Every call is a no-op until study_control.py sends a participant number, so
+development runs write nothing.
 
-Files (study_result/, created the moment the logger is armed):
-  P<pnum>_log_<run>.csv   one row per study event (session_ready, input_start, ...)
-  P<pnum>_gaze_<run>.csv  30 Hz gaze/head samples, recorded ONLY while a
-                          session is active (session_ready .. session_end)
-
-<run> is a per-participant counter (01, 02, ...) chosen by scanning the
-directory at arm time, so every launch of the panel/app pair gets fresh
-files and nothing is ever overwritten.
-
-Write timing: rows buffer in memory and are APPENDED to the CSVs at every
-session_end (plus a final flush at app exit), so a crash can lose at most
-the in-flight session.
-
-Gaze row contents: the ridge-mapped screen coords (nx, ny; top-left
-normalized, same space the YOLO bboxes live in) PLUS the raw camera-local
-gaze direction and the head world-rotation quaternion, so any projection
-(world ray, head-motion metrics, re-calibration) can be recomputed offline.
-NOTE: nx/ny are mapped from the sample as it arrives; screen-content
-alignment lags by config.GAZE_SCREEN_DELAY_S (~267 ms) -- shift in analysis
-when comparing against frame-content-derived boxes.
+Gaze rows carry the ridge-mapped screen coords (nx, ny) alongside the raw
+camera-local gaze direction and head world-rotation quaternion, so any
+projection can be recomputed offline. nx/ny lag the frame content by
+config.GAZE_SCREEN_DELAY_S (~267 ms); shift them when comparing against
+frame-derived boxes.
 """
 import atexit
 import csv
@@ -110,7 +93,6 @@ def is_enabled() -> bool:
     return _enabled
 
 
-# ---------------- event log ----------------
 
 def log_event(event: str, detail: str = ""):
     """Append one timestamped event row (thread-safe). No-op until armed."""
@@ -135,7 +117,6 @@ def log_event(event: str, detail: str = ""):
     print(f"[STUDY] {row['session_id'] or '-'} | {event} | {detail}")
 
 
-# ---------------- gaze log ----------------
 
 def log_gaze(tracked: bool, norm_xy, gaze_dir, head_quat):
     """One 30 Hz gaze/head sample from the Unity GAZE stream. Recorded only
@@ -188,7 +169,6 @@ def log_hand(l_tracked: bool, r_tracked: bool, joints):
     _latest_hand = (time.time(), l_tracked, r_tracked, joints)
 
 
-# ---------------- session control ----------------
 
 def start_session(referent: str, method: str, target: str):
     global _session, _session_counter
@@ -257,7 +237,6 @@ def handle_packet(parts: list) -> str:
     return ""
 
 
-# ---------------- file handling ----------------
 
 def _reset_files():
     global _log_path, _gaze_path, _events_flushed, _gaze_flushed

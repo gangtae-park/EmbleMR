@@ -51,13 +51,10 @@ public class VoiceInputManager : MonoBehaviour
     public event Action<string> OnFinalTranscript;
     public event Action<string> OnVoiceError;
 
-    // Python's /voice_command handler no longer needs Unity to ship a JPG:
-    // Unity's ScreenCapture on Android XR only sees its own rendered output
-    // (passthrough video is OS-composited and never reaches the framebuffer),
-    // so the LLM was reasoning over a mostly empty scene. Instead we send the
-    // camera pose captured at listen-start; the Python side pairs the
-    // transcript with the ADB screenrecord frame it's already streaming from
-    // the device -- the same source the gesture handlers use.
+    // No JPG is sent: ScreenCapture on Android XR only sees Unity's own output,
+    // not the OS-composited passthrough, so the LLM would see an empty scene.
+    // We send the listen-start camera pose and Python pairs the transcript with
+    // its ADB frame instead.
     [Serializable]
     class VoiceSnapshotPayload
     {
@@ -82,21 +79,15 @@ public class VoiceInputManager : MonoBehaviour
         public float camera_rot_y;
         public float camera_rot_z;
         public float camera_rot_w;
-        // Eye-gaze snapshot at listen-start. Normalized viewport coordinates
-        // (0..1, Unity convention: origin bottom-left). Python translates
-        // these to ADB frame pixels and injects them into the VLM prompt so
-        // GPT-5 can prioritise the gaze target when resolving pronouns --
-        // this is the core mechanism from GazePointAR (Lee et al., CHI '24).
+        // Gaze at listen-start, normalised viewport coords (origin bottom-left).
+        // Python maps these to frame pixels for the prompt so the model can
+        // resolve pronouns against the gaze target (cf. GazePointAR).
         public bool gaze_tracked;
         public float gaze_viewport_x;
         public float gaze_viewport_y;
-        // Continuous gaze trail sampled from listen-start to transcript-final.
-        // Python uses this list (converted to top-left origin) as the
-        // gesture-flow-equivalent norm_points, so the YOLO overlap check
-        // reflects everywhere the user actually looked WHILE speaking --
-        // instead of a stale snapshot from the moment listening began.
-        // Two parallel float arrays because Unity's JsonUtility can't
-        // serialise a List<Vector2> without a wrapper.
+        // Gaze trail from listen-start to transcript-final, so the YOLO overlap
+        // check covers everywhere the user looked while speaking. Two parallel
+        // arrays because JsonUtility cannot serialise List<Vector2>.
         public float[] gaze_trail_x;
         public float[] gaze_trail_y;
     }
@@ -162,11 +153,8 @@ public class VoiceInputManager : MonoBehaviour
 
     void Update()
     {
-        // Buffer the gaze trail throughout the utterance (listen-start ->
-        // transcript-final). Python will use these points to build the
-        // YOLO-overlap gaze bbox, so the target reflects everywhere the
-        // user actually looked WHILE speaking rather than a single
-        // snapshot from the moment listening began.
+        // Buffer the gaze trail across the utterance; Python builds the
+        // YOLO-overlap bbox from it.
         if (!waitingForFinalTranscript || _activeVoiceRequest == null) return;
         AppendGazeSample();
     }
@@ -187,10 +175,8 @@ public class VoiceInputManager : MonoBehaviour
 
         Vector2 sample = new Vector2(Mathf.Clamp01(vp.x), Mathf.Clamp01(vp.y));
 
-        // Coalesce near-identical consecutive samples so a still user with a
-        // rock-steady gaze doesn't ship a thousand duplicates. 0.5% of
-        // viewport (~5 px on a 1080-wide frame) is well below what YOLO
-        // overlap cares about.
+        // Drop near-identical consecutive samples; 0.5% of viewport (~5 px) is
+        // far below what the overlap check resolves.
         List<Vector2> trail = _activeVoiceRequest.gazeTrail;
         if (trail.Count > 0)
         {
@@ -347,12 +333,9 @@ public class VoiceInputManager : MonoBehaviour
         string requestId = Guid.NewGuid().ToString("N");
         if (msgSender != null)
         {
-            // Register the listen-start camera pose so downstream anchor
-            // resolvers (VLM result handlers) can project response bboxes
-            // back into the world using the pose the user was looking with
-            // when they started speaking. image_width/height are 0 because
-            // the actual frame ships from Python's ADB stream and its dims
-            // come back in the response.
+            // Register the listen-start pose so result handlers can project
+            // response bboxes back into the world. Image dims are 0 because the
+            // frame comes from Python's ADB stream.
             string registered = msgSender.RegisterCaptureSnapshotForRequest(
                 requestId,
                 "voice listening START",
@@ -392,10 +375,8 @@ public class VoiceInputManager : MonoBehaviour
         return arr;
     }
 
-    // Ports ObjectUiRequestManager.CaptureGazeViewport so voice_command carries
-    // the same normalised gaze coordinate. GazePointAR's key insight is that
-    // *explicit* gaze information disambiguates pronouns better than any
-    // "look at the center" heuristic; without this Python could only guess.
+    // Mirrors ObjectUiRequestManager.CaptureGazeViewport so voice_command carries
+    // the same normalised gaze coordinate.
     void CaptureGazeViewport(Camera cam, out Vector2 viewport, out bool hasViewport)
     {
         viewport = new Vector2(0.5f, 0.5f);
@@ -416,14 +397,9 @@ public class VoiceInputManager : MonoBehaviour
 
     void SendVoiceSnapshotOrFallback(string transcript, string fallbackPacketType)
     {
-        // Freeze the head-pose snapshot ResultCardSpawner uses to place cards.
-        // Gesture flow does this in HandleGestureRecognized (fired by
-        // GestureRouter at gesture END). Voice has no gesture event, so we
-        // fire the symmetric snapshot at transcript-final -- the moment
-        // closest to Python's ADB frame grab. Without this the spawner
-        // reuses a stale snapshot from an earlier gesture (or falls back to
-        // the current camera which drifts during the 1-3 s VLM round trip),
-        // and voice-triggered cards land in the wrong world position.
+        // Voice has no gesture event, so freeze the card-placement pose here at
+        // transcript-final -- the moment closest to Python's frame grab. Without
+        // it the spawner reuses a stale snapshot and cards land in the wrong place.
         //
         // Skip when a gesture-triggered AskQuestionCard is waiting: that
         // flow already captured its own snapshot at gesture END, aimed at

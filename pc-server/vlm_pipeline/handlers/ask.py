@@ -68,7 +68,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
             state.latest_ask_target = None
         return empty
 
-    # ---- YOLO segment ----
     yolo_items = segmentation.run_yolo(captured_frame)
     target = None
     target_source = "NONE"
@@ -97,7 +96,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
             target_meta={"gaze_bbox": list(gaze_bbox)},
         )
 
-    # ---- CLIP query crop ----
     try:
         clip_crop = clip_matcher.prepare_query_crop(target, captured_frame)
     except Exception as exc:
@@ -108,7 +106,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
 
     matched_obj, match_meta = clip_matcher.resolve_db_match(clip_crop)
 
-    # ---- Crop we keep for the GPT call ----
     crop_x1, crop_y1, crop_x2, crop_y2 = geometry.expand_bbox_for_crop(
         target["bbox"], captured_frame.shape, config.TARGET_CROP_PAD_RATIO
     )
@@ -132,7 +129,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
         reason = clip_matcher.fail_reason_for(match_meta["status"], match_meta)
         return _fail(overlay, gesture_name, reason, target_meta, match_meta=match_meta)
 
-    # ---- Phase 1 success: cache + tell Unity which object was recognized ----
     with state.ask_lock:
         state.latest_ask_target = {
             "crop": crop,

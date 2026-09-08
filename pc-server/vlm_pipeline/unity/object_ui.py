@@ -1,27 +1,9 @@
-"""HTTP-triggered Object UI pipeline.
+"""Object UI pipeline: turn the current frame into anchored bubbles for Unity.
 
-Flow (called by voice_server when a /object_ui POST lands):
-
-  1. Grab the latest ADB-stream frame from state.latest_frame.
-  2. Run YOLO segmentation on it to get bboxes + per-detection masks.
-  3. For each YOLO segment, build a CLIP query crop and look it up in the
-     fixed object_db. Drop any segment that doesn't match a registered object
-     (study uses a closed set of 3 objects). Dedupe by matched object_id so
-     each real-world object becomes at most one bubble (keep the best score).
-  4. Run Depth Anything V2 once on the frame to get a metric depth map.
-  5. For each surviving detection:
-       - bbox center -> normalised ADB coords (norm_x, norm_y) in [0,1]
-       - apply the inverse gaze calibration to get the head-space gaze direction
-         that points at that bbox (gaze_dir_x/y/z, unit vector)
-       - take median depth over the segmentation mask (fallback: bbox area)
-         to get distance in metres
-  6. Pack everything into a VLM_RESULT payload and send it to Unity over UDP.
-
-Unity then anchors each bubble at  capture_camera_pos + R_capture * gaze_dir * depth.
-No on-device raycast or scene mesh required.
-
-This module used to live inside voice_server.py — it's split out for clarity
-and so that the depth/calibration deps don't bleed into the voice path.
+YOLO segments the frame, CLIP matches each segment against object_db (segments
+with no match are dropped, and duplicates of one object_id collapse to the best
+score), and Depth Anything V2 runs once to place each bubble. Unity anchors a
+bubble at capture_camera_pos + R_capture * gaze_dir * depth.
 """
 
 import time
@@ -57,13 +39,11 @@ def process_request(payload: dict, request_id: str):
 
     _debug_dump(image_bgr, request_id)
 
-    # ---- 1) YOLO ----
     t_yolo = time.perf_counter()
     detections_raw = segmentation.run_yolo(image_bgr)
     yolo_ms = (time.perf_counter() - t_yolo) * 1000.0
     print(f"[OBJECT_UI][YOLO] detections={len(detections_raw)} request_id={request_id} elapsed_ms={yolo_ms:.0f}")
 
-    # ---- 2) CLIP filter against the fixed object_db ----
     # Only YOLO segments that map to a registered object survive. Each surviving
     # logical object becomes at most one bubble (best CLIP score wins ties).
     t_clip = time.perf_counter()
@@ -80,7 +60,6 @@ def process_request(payload: dict, request_id: str):
         _send_result(request_id, [], _payload_for_response(payload, w, h))
         return
 
-    # ---- 3) Depth (single forward pass for the whole frame) ----
     t_depth = time.perf_counter()
     depth_map = depth.estimate(image_bgr)
     depth_ms = (time.perf_counter() - t_depth) * 1000.0
@@ -93,7 +72,6 @@ def process_request(payload: dict, request_id: str):
     if not cal_ready:
         print("[OBJECT_UI][CAL] inverse calibration unavailable -- gaze_dir will be zero; Unity will fall back to viewport ray.")
 
-    # ---- 4) Per-detection enrichment ----
     payload_for_response = _payload_for_response(payload, w, h)
 
     detections_out = []

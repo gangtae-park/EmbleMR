@@ -1,16 +1,7 @@
-"""Compute the (gaze_dir, depth_meters) anchor for a single gesture target.
+"""Compute the (gaze_dir, depth_meters) anchor for a gesture target.
 
-Used by the per-gesture handlers (Search/Ask/Translate/Anchor/Save/Capture) so
-the Unity ResultCardSpawner can place the resulting card at the same world
-position as the actual object instead of the legacy fixed 1.2 m fallback.
-
-  - gaze_dir comes from running the inverse gaze calibration on the target's
-    YOLO bbox centre (normalised ADB-frame coords). Head-space unit vector.
-  - depth_meters comes from Depth Anything V2 — median over the mask if
-    present, otherwise median over the bbox.
-
-Returns a dict with the values + a tiny diagnostic blob; callers usually splat
-the result into the response payload they're already building.
+gaze_dir is a head-space unit vector from the inverse gaze calibration;
+depth_meters comes from Depth Anything V2.
 """
 
 from typing import Optional
@@ -24,8 +15,7 @@ from . import depth
 def compute(frame_bgr: Optional[np.ndarray],
             bbox_xyxy,
             mask_bool: Optional[np.ndarray] = None) -> dict:
-    """Build the anchor block. Always returns a dict, even on failure — fields
-    default to zeros so the JSON-serialisable shape is stable for Unity."""
+    """Always returns a dict; fields default to zeros so the shape stays stable."""
     import time as _time
     _t0 = _time.perf_counter()
     out = {
@@ -54,13 +44,11 @@ def compute(frame_bgr: Optional[np.ndarray],
     out["norm_x"] = norm_x
     out["norm_y"] = norm_y
 
-    # ---- Inverse gaze calibration ----
     if gaze_calibration.is_loaded() or gaze_calibration.load():
         inv = gaze_calibration.inverse(norm_x, norm_y)
         if inv is not None:
             out["gaze_dir_x"], out["gaze_dir_y"], out["gaze_dir_z"] = inv
 
-    # ---- Depth (single forward pass; depth module caches model load) ----
     depth_map = depth.estimate(frame_bgr)
     if depth_map is not None:
         if mask_bool is not None:

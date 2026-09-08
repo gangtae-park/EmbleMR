@@ -1,13 +1,7 @@
-"""CLIP image embedding + cosine-similarity matching against object_db.
+"""CLIP image embedding and cosine-similarity matching against object_db.
 
-Public API:
-  load_clip_model()         -> bool      one-time init
-  embed_image(bgr)          -> np.ndarray (D,) unit-norm float32
-  match_against_db(bgr, db) -> dict      best match info + score, or None
-  prepare_query_crop(seg, frame) -> np.ndarray   build the BGR crop we feed CLIP
-
-The CLIP backbone is loaded on the same device as the rest of the pipeline
-(MPS on Apple Silicon, CUDA if available, else CPU).
+The backbone loads on the same device as the rest of the pipeline (MPS, CUDA,
+or CPU).
 """
 import cv2
 import numpy as np

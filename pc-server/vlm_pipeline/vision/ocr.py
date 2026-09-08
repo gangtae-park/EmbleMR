@@ -1,21 +1,8 @@
-"""EasyOCR wrapper (used by the Object-UI action path; the Translate gesture
-is DB-based for the study and no longer runs OCR).
+"""EasyOCR wrapper, used by the Object-UI action path.
 
-Speed tricks:
-  - run_ocr_in_roi() restricts EasyOCR to a padded crop around the gaze bbox
-    instead of the entire 1100x1000 frame. EasyOCR's runtime grows roughly
-    with the pixel count, so this is by far the biggest win.
-  - The ROI is optionally downscaled to config.OCR_MAX_SIDE before being fed
-    to the reader; results are rescaled back to original-frame coords.
-  - paragraph=True groups nearby word boxes into sentences/paragraphs in one
-    pass, which is also what the Translate handler wants to ship to Unity.
-
-Return shape stays the same regardless of mode:
-    [
-      {"text": str, "bbox": (x1,y1,x2,y2), "conf": float, "polygon": [(x,y), ...]},
-      ...
-    ]
-with coordinates always expressed in the ORIGINAL frame's pixel space.
+run_ocr_in_roi() restricts OCR to a padded crop around the gaze bbox and
+optionally downscales it, since EasyOCR's runtime scales with pixel count.
+Returned coordinates are always in the ORIGINAL frame's pixel space.
 """
 import time
 

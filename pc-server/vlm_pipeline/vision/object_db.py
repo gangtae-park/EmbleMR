@@ -1,20 +1,7 @@
-"""Fixed object database (3 objects for the CHI 2027 study).
+"""Fixed object database: reference images, metadata, and CLIP embeddings.
 
-On startup we:
-  1. Read objects.json (id, name, description, typical_use, info).
-  2. Scan object_db/images/<id>/ for reference images (any .jpg/.png).
-  3. Build CLIP image embeddings for each reference image and stack them into a
-     single (N, D) matrix for fast cosine-similarity lookup. The embeddings are
-     cached to object_db/embeddings.npz so subsequent launches skip the GPU pass
-     unless an image is added/changed (we compare mtimes).
-
-At query time, the Search handler calls:
-    db = get_db()
-    match = clip_matcher.match_against_db(query_emb, db)
-
-and forwards db.get_object(match["object"]["id"]) verbatim to Unity.
-
-No GPT calls -- this whole module is pure local lookup.
+Embeddings are cached to object_db/embeddings.npz and rebuilt only when the
+reference images change (compared by mtime). Pure local lookup; no GPT calls.
 """
 import json
 import os
@@ -84,7 +71,6 @@ class ObjectDB:
         return ", ".join(f"{oid}:{n}" for oid, n in per_obj_counts.items())
 
 
-# ---------------- public API ----------------
 def load_object_db() -> bool:
     """Load metadata + (re)build embedding cache. Returns True on success."""
     global _db
@@ -188,7 +174,6 @@ def _parse_comparisons(entries: list, objects: list) -> dict:
     return indexed
 
 
-# ---------------- embedding cache ----------------
 def _cache_signature(image_paths_by_obj: dict) -> dict:
     """A snapshot of every reference image's mtime plus the active CLIP model
     identity. Any change (new image, swapped backbone) flips the signature so

@@ -3,47 +3,17 @@ using UnityEngine;
 using UnityEngine.XR.Hands;
 
 /*
-Per-frame geometric pose recognition for the non-pinch referent gestures
-("Save" and, later, "Capture"). This is intentionally NOT Jackknife-based --
-those referents are static postures (optionally followed by a small repeated
-motion), and template-based trajectory matching is the wrong tool.
+Per-frame geometric pose recognition for the non-pinch referents (Save,
+Capture, Translate). These are static postures rather than trajectories, so
+Jackknife's template matching is deliberately not used here.
 
-The recognizer fetches an XRHandSubsystem from the running subsystems and on
-every Evaluate() returns one of:
-
-  None        : neither posture matches (or hands not tracked)
-  SaveEntry   : LEFT palm fully open and facing world-up. Right hand free.
-  Save        : SaveEntry  +  the right index TIP is close to the left palm
-                AND its lateral motion across the palm width axis has reversed
-                direction at least N times within a short sliding window
-                (a "scribble" pattern). The right hand's *pose* (open, pinched,
-                fisted, ...) is intentionally unconstrained -- only the index
-                tip's motion on the palm matters.
-  CapturePose  : BOTH hands independently form an "L" (thumb + index extended,
-                perpendicular; middle/ring/little curled). No interlock check --
-                users don't need to hold the exact anti-parallel picture-frame
-                pose. This is a snapshot only; the 2-second hold required for
-                Capture RECOGNIZED is enforced by GestureRouter, not here.
-  TranslateStart : RIGHT hand C-shape. Thumb + index are checked with SEPARATE
-                extension bounds because a natural C has an extended thumb but a
-                CURVED index (that curve is what makes the C-cup). Concretely:
-                thumb ext >= translateThumbMinExtension (straight thumb OK),
-                index ext in [translateIndexMinExtension, translateIndexMaxExtension]
-                (must be curled -- a fully straight index is Pointing, not C).
-                Middle/ring/little curled, tips >= translateThumbIndexGapMin
-                apart, palm oriented toward the user's LEFT (mirrored C). Left
-                hand unconstrained.
-  TranslateEnd  : IDENTICAL base checks as TranslateStart -- extension, curl,
-                orientation -- EXCEPT the thumb-index tip distance has fallen
-                BELOW translateThumbIndexGapMin (the C is now closed). Only the
-                gap distinguishes the two states, so a smooth closing motion
-                transitions cleanly Start -> End without ever passing through
-                None. GestureRouter treats End as the RECOGNIZED trigger.
-
-GestureRouter is the polling driver; this component is stateless about the
-gesture lifecycle (START/END/FAIL is the router's job). The only state we keep
-internally is the small ring of recent right-index-tip lateral samples needed
-to count scribble reversals.
+Two details are not obvious from the code:
+  - Translate's thumb and index use SEPARATE extension bounds, because a
+    natural C has a straight thumb but a curved index; only the thumb-index
+    gap distinguishes TranslateStart from TranslateEnd, so a smooth close
+    transitions between them without passing through None.
+  - CapturePose is a per-frame snapshot; the hold duration is enforced by
+    GestureRouter, which also owns the START/END/FAIL lifecycle.
 */
 
 public enum HandPoseKind { None, SaveEntry, Save, CapturePose, TranslateStart, TranslateEnd }
@@ -155,12 +125,8 @@ public class HandPoseRecognizer : MonoBehaviour
         if (IsCapturePose(left, right))
             return Reset(HandPoseKind.CapturePose);
 
-        // {Translate} pose check -- right-hand "C" (open or closed). Left hand
-        // is not constrained, so this must be checked BEFORE Save (which
-        // requires a specific left-hand posture but leaves the right free --
-        // ambiguous if both would match). EvaluateTranslatePose returns
-        // TranslateStart (gap >= min), TranslateEnd (gap < min, same base
-        // checks otherwise), or None (base checks fail).
+        // Checked before Save: Translate constrains only the right hand, so
+        // leaving it later would make the two poses ambiguous.
         HandPoseKind translateKind = EvaluateTranslatePose(right);
         if (translateKind != HandPoseKind.None)
             return Reset(translateKind);
@@ -240,14 +206,6 @@ public class HandPoseRecognizer : MonoBehaviour
         {
             Debug.Log(
                 $"[HandPoseRecognizer] kind={lastResult}" +
-                // $" | tracked L={leftHandTracked} R={rightHandTracked}" +
-                // $" | L T={lThumb:F2} I={lIndex:F2} M={lMiddle:F2} R={lRing:F2} L={lLittle:F2}" +
-                // $" | R T={rThumb:F2} I={rIndex:F2} M={rMiddle:F2} R={rRing:F2} L={rLittle:F2}" +
-                // $" (extended >= {fingerExtendedRatio:F2}, curled <= {fingerCurledRatio:F2}; 0.00 = joints not tracked)" +
-                // $" | leftPalmOpen={leftPalmOpen} facingCamera={leftPalmFacingCamera} ({palmFacingCameraDot:F2})" +
-                // $" | leftL={cameraLeftLShape}({lLShapeReject}) rightL={cameraRightLShape}({rLShapeReject})" +
-                // $" L={lThumbIndexDot:F2} R={rThumbIndexDot:F2}" +
-                // $" | thumbsDot={cameraThumbsDot:F2} indexesDot={cameraIndexesDot:F2}" +
                 $" | translateC={translateCShape}({translateReject}) gap={translateThumbIndexGap:F3} thumbExt={translateThumbExt:F2} indexExt={translateIndexExt:F2} palmDot={translatePalmDot:F2} palmCamDot={translatePalmCamDot:F2}"
             );
         }
@@ -293,11 +251,8 @@ public class HandPoseRecognizer : MonoBehaviour
         return _resolvedCamera != null ? _resolvedCamera.transform.position : Vector3.zero;
     }
 
-    // Head's right axis for the mirrored-C orientation check. Tracks head
-    // rotation each frame -- the reference "left" rotates with the user, so
-    // a C-shape held on the current head-relative left always passes. The
-    // palm-vs-reference comparison is performed on the horizontal plane in
-    // EvaluateTranslatePose so pitch/roll wobble doesn't leak into palmDot.
+    // Head-relative right axis, re-read each frame so the reference "left"
+    // rotates with the user.
     Vector3 ResolveReferenceRight()
     {
         Transform src = headCamera;
@@ -309,9 +264,8 @@ public class HandPoseRecognizer : MonoBehaviour
         return src != null ? src.right : Vector3.right;
     }
 
-    // Zero the Y component and re-normalize so tilt/roll noise disappears from
-    // orientation dot products. If the input is nearly vertical (no horizontal
-    // component) we return Vector3.zero -- callers must treat that as ambiguous.
+    // Flatten to the horizontal plane so roll noise stays out of the dot
+    // products. Near-vertical input returns zero: callers treat that as ambiguous.
     static Vector3 FlattenHorizontal(Vector3 v)
     {
         v.y = 0f;
@@ -349,12 +303,9 @@ public class HandPoseRecognizer : MonoBehaviour
         return true;
     }
 
-    // Capture is now the simpler two-hand L check: both hands independently
-    // form an L-shape (thumb + index extended and perpendicular, other three
-    // curled). The previous interlock constraint -- thumbs anti-parallel AND
-    // indexes anti-parallel -- was removed so users don't have to hold the
-    // exact "picture frame" pose. cameraThumbsDot / cameraIndexesDot are still
-    // computed for the debug status readout but no longer gate the pose.
+    // Both hands independently form an L. The anti-parallel interlock was
+    // dropped so users need not hold an exact picture-frame pose; the dots are
+    // still computed for the debug readout but no longer gate the pose.
     bool IsCapturePose(XRHand left, XRHand right)
     {
         cameraLeftLShape  = IsCameraFrameLShape(left,  out Vector3 leftThumb,  out Vector3 leftIndex);
@@ -411,14 +362,9 @@ public class HandPoseRecognizer : MonoBehaviour
         return true;
     }
 
-    // Right-hand "mirrored C": thumb extended (straight is fine), index curved
-    // (must NOT be straight -- that's the key discriminator from Pointing),
-    // remaining fingers curled, palm oriented so the C opens toward the user's
-    // LEFT. Base checks (extension, curl, orientation) are IDENTICAL for Start
-    // and End; only the thumb-index tip gap decides which one:
-    //   gap >= translateThumbIndexGapMin -> TranslateStart (C is open)
-    //   gap <  translateThumbIndexGapMin -> TranslateEnd   (C has closed)
-    // Any base failure -> None (the router treats this as cancel).
+    // Right-hand mirrored C. The index must be CURVED, which is what separates
+    // this from Pointing. Base checks are identical for Start and End; only the
+    // thumb-index gap decides which (>= min: open/Start, < min: closed/End).
     HandPoseKind EvaluateTranslatePose(XRHand right)
     {
         translateCShape = false;
@@ -461,13 +407,9 @@ public class HandPoseRecognizer : MonoBehaviour
 
         translateThumbIndexGap = Vector3.Distance(thumbTip, indexTip);
 
-        // Orientation: for a mirrored C on the RIGHT hand, the palm faces the
-        // user's LEFT. We reuse the Save convention: palm.rotation * (0,-1,0)
-        // is the "out of palm surface" direction. To make the dot stable across
-        // head yaw, BOTH the palm normal and the camera-right axis are
-        // projected onto the horizontal plane before dotting. Applies equally
-        // to Start and End -- if the user rotates the hand during closing,
-        // the pose invalidates and translatePending will cancel.
+        // The palm must face the user's left. Both the palm normal and the
+        // camera-right axis are flattened before dotting so head yaw does not
+        // shift the result.
         bool needPalmPose = translateStartRequireOrientation || translateMaxPalmToCameraDot < 1f;
         if (needPalmPose)
         {
@@ -475,11 +417,8 @@ public class HandPoseRecognizer : MonoBehaviour
             { translateReject = "palm joint not tracked"; return HandPoseKind.None; }
             Vector3 palmNormal = palmPose.rotation * new Vector3(0f, -1f, 0f);
 
-            // Back of the hand must be what the user sees: reject when the
-            // palm normal points toward the camera. This is what separates a
-            // real mirrored C (dot stays below ~0) from palm-visible poses
-            // like Capture's right-hand L (~+0.8), which pass every
-            // extension/curl check above.
+            // Reject palm-toward-camera: this is what separates a mirrored C
+            // from Capture's right-hand L, which passes every check above.
             if (translateMaxPalmToCameraDot < 1f)
             {
                 Vector3 toCamera = GetCameraPosition() - palmPose.position;
@@ -515,17 +454,9 @@ public class HandPoseRecognizer : MonoBehaviour
         return HandPoseKind.TranslateStart;
     }
 
-    // Relaxed variant used by the router ONLY while translatePending is true.
-    // Enter path (EvaluateTranslatePose) still enforces palm-left orientation
-    // and the index max-extension cap so Translate doesn't false-start from a
-    // pointing pose. Once we're committed, the sweep motion often drifts on
-    // those axes -- the palm rotates as the arm moves, the index straightens
-    // slightly as the wrist extends -- and neither should break the gesture.
-    //
-    // What DOES break the hold: middle/ring/little uncurling (hand transitions
-    // to open palm / different pose), or thumb/index dropping below their MIN
-    // extension (fingers curling into a fist / different pose). Everything
-    // else is allowed to wobble.
+    // Relaxed hold check, used only once translate is pending: palm orientation
+    // and index extension are allowed to drift as the arm sweeps. Only the other
+    // fingers uncurling, or thumb/index dropping below MIN extension, cancels.
     public HandPoseKind EvaluateTranslateHold()
     {
         if (_handSubsystem == null && !TryGetHandSubsystem(out _handSubsystem))

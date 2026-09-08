@@ -54,7 +54,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
         )
         return empty
 
-    # ---- YOLO segment overlapping gaze ----
     yolo_items = segmentation.run_yolo(captured_frame)
     target = None
     target_source = "NONE"
@@ -84,7 +83,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
             target_meta={"gaze_bbox": list(gaze_bbox)},
         )
 
-    # ---- CLIP query crop ----
     try:
         clip_crop = clip_matcher.prepare_query_crop(target, captured_frame)
     except Exception as exc:
@@ -120,7 +118,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
     }
     target_anchor.merge_into_response(anchor_response, anchor_block)
 
-    # ---- Success: ack Unity with the matched object name ----
     network.send_vlm_result_to_unity({
         "timestamp": datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3],
         "gesture": gesture_name,

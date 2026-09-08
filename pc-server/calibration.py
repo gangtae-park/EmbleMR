@@ -24,7 +24,6 @@ AUTO_FLUSH_ON_COMPLETE = True
 RIDGE_ALPHA = 1e-3
 STOP_AFTER_DOT_INDEX = 8
 
-# ---- Saccadic evaluation (after the 9-dot fit) ----
 # After the last calibration dot the script does NOT exit: it fits the ridge
 # model, then keeps listening. Unity's SaccadicTaskController runs a 30-
 # fixation random saccadic task; we map every incoming gaze sample through
@@ -92,7 +91,6 @@ current_hold_dot_index = None
 current_hold_samples = []
 should_stop = False
 
-# ---- evaluation-phase state ----
 eval_mode = False            # True once the 9-dot model is fitted
 eval_weights = None          # forward ridge weights (gaze dir -> norm xy)
 eval_lock = threading.Lock() # guards everything below (UDP thread-free, but the adb stream thread reads/writes too)
@@ -216,7 +214,6 @@ def fit_ridge_regression_model(alpha=RIDGE_ALPHA):
     predictions = X @ weights
     mse = float(np.mean((predictions - y) ** 2))
 
-    # ---- Inverse model: (norm_x, norm_y) -> (gaze_dir_x, gaze_dir_y) ----
     X_inv = []
     y_inv = []
     for dot_index in available_indices:

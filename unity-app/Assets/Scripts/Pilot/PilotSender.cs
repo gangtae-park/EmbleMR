@@ -6,42 +6,23 @@ using UnityEngine;
 using UnityEngine.XR.Hands;
 
 /*
-PilotSender
-
-Streams gaze + both-hand joint data to MacProgram/pilot_receiver.py during the
-pilot data-collection study (DataCollectionScene). Modeled on CalibSender /
-MsgSender but trimmed to only what the pilot needs.
-
-Packets (CSV over UDP, one datagram each):
+Streams gaze and both-hand joint data as CSV over UDP for the pilot
+data-collection study (DataCollectionScene).
 
   PILOT_SAMPLE,seq,t,in_trial,gaze_tracked,gx,gy,gz,
-               head_px,head_py,head_pz,head_qx,head_qy,head_qz,head_qw,
-               left_tracked,right_tracked,
-               <25 left joints  x,y,z>, <25 right joints x,y,z>
-      - sent continuously at sendHz (also outside a trial, so the Mac side can
-        show a live gaze preview and confirm connectivity before recording).
-      - gaze dir and hand joint positions are CAMERA-LOCAL (same convention as
-        MsgSender's GAZE packet, i.e. what the ridge mapping was trained on).
-        Hand joints: p_local = camRot^-1 * (p_world - cam_pos).
-      - head pose is WORLD-space, so world positions are reconstructible.
-      - untracked gaze/hand fields are zero.
+               head_px..pz,head_qx..qw,left_tracked,right_tracked,
+               <25 left joints x,y,z>,<25 right joints x,y,z>
+  PILOT_BEGIN / PILOT_END,seq,t,participantId,referent,trialIndex
 
-  PILOT_BEGIN,seq,t,participantId,referent,trialIndex   -- trial window opens
-  PILOT_END,seq,t,participantId,referent,trialIndex     -- trial window closes
+Gaze direction and joint positions are CAMERA-LOCAL
+(p_local = camRot^-1 * (p_world - cam_pos)), matching what the ridge mapping
+was trained on; the head pose is world-space. Untracked fields are zero.
+Joints run wrist, thumb x4, then metacarpal..tip for each finger; the finger
+metacarpals are included so HandPoseRecognizer's extension ratios can be
+reproduced offline.
 
-Joint order per hand (25 points):
-  wrist,
-  thumb:  Metacarpal, Proximal, Distal, Tip            (cmc, mcp, ip, tip)
-  index / middle / ring / little:
-          Metacarpal, Proximal, Intermediate, Distal, Tip
-          (meta, mcp, pip, dip, tip)
-The finger Metacarpals are included so HandPoseRecognizer's extension/curl
-ratios (which anchor at the metacarpal) can be reproduced exactly from the
-CSV for parameter tuning. Jackknife template export drops them again to stay
-compatible with the 21-joint (63-value) template format.
-
-NOTE: DataCollectionScene should NOT also contain a MsgSender, otherwise both
-will stream gaze packets to the same port in parallel.
+NOTE: do not put a MsgSender in the same scene, or both will stream gaze
+packets to the same port.
 */
 
 public class PilotSender : MonoBehaviour
@@ -120,7 +101,6 @@ public class PilotSender : MonoBehaviour
         Debug.Log($"[PilotSender] Network config from NetworkSettings: {serverIP}:{port}");
     }
 
-    // ---------- Trial lifecycle (called from PilotStudyController) ----------
 
     public void BeginTrial(int participantId, string referent, int trialIndex)
     {
@@ -144,7 +124,6 @@ public class PilotSender : MonoBehaviour
         activeTrialIndex = -1;
     }
 
-    // ---------- Per-frame stream ----------
 
     void Update()
     {
@@ -232,7 +211,6 @@ public class PilotSender : MonoBehaviour
         _sb.Append(f.ToString(fmt, CultureInfo.InvariantCulture)).Append(',');
     }
 
-    // ---------- Wire ----------
 
     void SendControlPacket(string eventType)
     {

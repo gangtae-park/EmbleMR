@@ -63,7 +63,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
         _fail(empty, gesture_name, "Not enough gaze points for Capture.", {"gaze_bbox": None})
         return empty
 
-    # ---- YOLO segment overlapping gaze ----
     yolo_items = segmentation.run_yolo(captured_frame)
     target = None
     target_source = "NONE"
@@ -93,7 +92,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
             target_meta={"gaze_bbox": list(gaze_bbox)},
         )
 
-    # ---- CLIP query crop (masked when possible) ----
     try:
         clip_crop = clip_matcher.prepare_query_crop(target, captured_frame)
     except Exception as exc:
@@ -130,7 +128,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
     }
     target_anchor.merge_into_response(capture_response, capture_anchor)
 
-    # ---- Success: ack Unity with just the matched object name + id ----
     network.send_vlm_result_to_unity({
         "timestamp": datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3],
         "gesture": gesture_name,

@@ -1,24 +1,9 @@
-"""HTTP server for Unity requests (ports the device pushes JSON to).
+"""HTTP server for the JSON requests Unity pushes: /ask_voice, /voice_command,
+and /object_ui.
 
-Paths handled here:
-  1. /ask_voice      Android STT transcript JSON -> cached Ask target.
-                     Body { "transcript": "...", "request_id": "..." }.
-                     Dispatches process_ask_question(transcript) against the
-                     cached Ask target from handlers/ask.py. Result is pushed
-                     back to Unity over the UDP VLM_RESULT channel.
-  2. /voice_command  Android STT transcript + voice-start camera pose ->
-                     VLM (run against the latest ADB-stream frame) -> Unity
-                     VLM_RESULT. Unity no longer ships a JPG because its own
-                     ScreenCapture on Android XR misses the OS-composited
-                     passthrough layer -- we use the ADB screenrecord frame
-                     for the same reason /object_ui does.
-  3. /object_ui      UI-interaction trigger. Delegates to vlm_pipeline.object_ui
-                     which runs YOLO + Depth Anything V2 + inverse calibration
-                     against the latest ADB-stream frame and ships per-detection
-                     {gaze_dir, depth_meters} back to Unity.
-
-Object-UI logic intentionally lives in a separate module so the depth/calibration
-deps don't bleed into the voice path.
+Unity does not ship its own screenshot: ScreenCapture on Android XR misses the
+OS-composited passthrough layer, so every path here uses the ADB screenrecord
+frame instead.
 """
 import http.server
 import json

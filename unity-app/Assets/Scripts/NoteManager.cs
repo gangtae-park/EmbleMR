@@ -58,16 +58,11 @@ public class NoteManager : MonoBehaviour
 
     private GameObject _openCard;          // current SaveNoteCard or ViewNoteCard instance
     private Note _editingNote;             // non-null while a SaveNoteCard is editing an existing note
-    // While a ViewNoteCard (or its Edit-mode SaveNoteCard) is open for a note,
-    // the note's own StickyNote is hidden -- sticky and card should never both
-    // be visible at once. Restored when the card closes.
+    // A note's sticky is hidden while its card is open, and restored on close.
     private Note _hiddenStickyNote;
 
-    // ---------- Public entry: called by ResultCardSpawner ----------
 
-    /// <summary>Open a SaveNoteCard for the just-recognised object at the given
-    /// world position. Used for both a brand new note and the user's first
-    /// note-taking after Save RECOGNIZED comes back from Python.</summary>
+    /// <summary>Open a SaveNoteCard for the just-recognised object.</summary>
     public void BeginNote(string objectId, string objectName, Vector3 worldPos, Quaternion rot)
     {
         if (saveNoteCardPrefab == null)
@@ -93,12 +88,8 @@ public class NoteManager : MonoBehaviour
         SpawnSaveCard(objectId, objectName, "", worldPos, rot);
     }
 
-    /// <summary>Voice Save shortcut: skip the SaveNoteCard input UI and
-    /// commit a new note straight to a StickyNote. Used when Python's voice
-    /// classifier already extracted the note body from the transcript
-    /// (e.g. "~~라고 노트 저장해줘"). Matches the "new note" branch of
-    /// HandleSaveCommitted so the resulting Note record + StickyNote are
-    /// indistinguishable from ones the user typed manually.</summary>
+    /// <summary>Voice Save shortcut: commit straight to a StickyNote when the
+    /// classifier already extracted the note body from the transcript.</summary>
     public void CommitNoteDirectly(string objectId, string objectName, string text,
                                    Vector3 worldPos, Quaternion rot)
     {
@@ -108,9 +99,7 @@ public class NoteManager : MonoBehaviour
             return;
         }
 
-        // A voice Save arriving mid-edit replaces the open card, same policy
-        // as BeginNote uses -- otherwise the user could end up with a hidden
-        // sticky note the surrounding UI has no handle on.
+        // A voice Save mid-edit replaces the open card, matching BeginNote.
         if (_openCard != null)
         {
             RestoreHiddenSticky();
@@ -134,7 +123,6 @@ public class NoteManager : MonoBehaviour
                 $"(len={note.text.Length}, total {_notes.Count}).");
     }
 
-    // ---------- SaveNoteCard ----------
 
     void SpawnSaveCard(string objectId, string objectName, string existingText, Vector3 pos, Quaternion rot, bool overwriteExisting = false)
     {
@@ -213,7 +201,6 @@ public class NoteManager : MonoBehaviour
         _openCard = null;
     }
 
-    // ---------- StickyNote visibility helpers ----------
 
     void HideStickyForCardSession(Note note)
     {
@@ -238,7 +225,6 @@ public class NoteManager : MonoBehaviour
         _hiddenStickyNote = null;
     }
 
-    // ---------- StickyNote ----------
 
     StickyNote SpawnSticky(Note note, Vector3 pos, Quaternion rot)
     {
@@ -260,9 +246,8 @@ public class NoteManager : MonoBehaviour
         }
         sticky.Bind(note.id, note.objectId);
         sticky.OnPinched += HandleStickyPinched;
-        // User-study milestone: the StickyNote IS Save's result card. Fires
-        // for the gesture/UI commit path and the voice CommitNoteDirectly
-        // path alike (the generic ResultCardSpawner hook skips Save).
+        // Study milestone: the StickyNote is Save's result card, for both the
+        // commit and voice paths.
         MsgSender.Instance?.SendStudyEvent("result_card_spawn", "Save/ok");
         return sticky;
     }
@@ -286,7 +271,6 @@ public class NoteManager : MonoBehaviour
         SpawnViewCard(note);
     }
 
-    // ---------- ViewNoteCard ----------
 
     void SpawnViewCard(Note note)
     {
@@ -316,8 +300,7 @@ public class NoteManager : MonoBehaviour
 
     void HandleEdit(ViewNoteCard view, Note note)
     {
-        // Swap the view for a SaveNoteCard prefilled with the current text.
-        // Save commit will UPDATE this same Note record (because _editingNote is set).
+        // _editingNote makes the next commit update this record instead of adding.
         // overwriteExisting=true so the first STT partial replaces the shown
         // text -- there's no keyboard for surgical edits, so Edit == redo.
         Vector3 pos = view.transform.position;
@@ -339,7 +322,6 @@ public class NoteManager : MonoBehaviour
         CloseOpenCard();
     }
 
-    // ---------- helpers ----------
 
     /// <summary>World position for the StickyNote: the SaveNoteCard's
     /// bottom-left corner (plus the inspector offset), falling back to the

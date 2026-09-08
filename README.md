@@ -84,32 +84,7 @@ export OPENAI_API_KEY="your-key-here"
 
 Reference-object CLIP embeddings are built on first launch from `object_db/images/` and cached to `object_db/embeddings.npz`.
 
-### 3. Object database
-
-Once the gaze target has been segmented, the cropped region is embedded with CLIP and matched against a small reference database in `pc-server/object_db/`. This lets the system identify *which* instance was grounded when several objects share a category, and it lets *Search*, *Translate*, and *Compare* return identical content across the three input conditions compared in our evaluation.
-
-We include three canned-goods entries (`can_a`, `can_b`, `can_c`) as a working example. To use your own objects, add one folder of reference photographs per object under `object_db/images/<id>/` and a matching entry in `object_db/objects.json`:
-
-```json
-{
-  "objects": [
-    {
-      "id": "can_a",
-      "name": "display name",
-      "result_search": "text shown by the Search referent",
-      "text_original": "source text, for Translate",
-      "result_translate": "translated text, for Translate"
-    }
-  ],
-  "comparisons": [
-    { "pair": ["can_a", "can_b"], "result": "text shown by the Compare referent" }
-  ]
-}
-```
-
-Delete `object_db/embeddings.npz` after changing the images so the cache is rebuilt. The matching threshold is `CLIP_MATCH_MIN_SCORE` in `vlm_pipeline/config.py`.
-
-### 4. Network configuration
+### 3. Network configuration
 
 All network endpoints default to the placeholder address `192.168.0.100`. Replace it with the LAN address of your PC in:
 
@@ -118,11 +93,11 @@ All network endpoints default to the placeholder address `192.168.0.100`. Replac
 
 Default ports: `5005` (command, UDP), `5006` (results, UDP), `5007` (voice/object-UI, HTTP).
 
-### 5. Unity application
+### 4. Unity application
 
 Open `unity-app/` in Unity 6000.4.0f1, switch the build target to Android, and build `Assets/Scenes/GazeGestureScene.unity` to the headset.
 
-### 6. Running
+### 5. Running
 
 ```bash
 adb devices                 # confirm the headset is connected

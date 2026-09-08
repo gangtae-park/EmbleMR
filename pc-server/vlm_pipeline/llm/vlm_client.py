@@ -1,7 +1,4 @@
-"""OpenAI multimodal VLM client + on-disk persistence.
-
-Handler modules call call_vlm_on_crop() with a (crop_bgr, prompt) pair, then
-save_vlm_response() to write the result + crop image to vlm_outputs/.
+"""OpenAI multimodal VLM client, plus on-disk persistence of responses.
 """
 import base64
 import json

@@ -54,7 +54,6 @@ public class ObjectDetectionBubble : MonoBehaviour, IPointerClickHandler
     /// <summary>Detection this bubble represents (used by the gaze-pinch selector).</summary>
     public DetectionResult Detection => detection;
 
-    // -------- Hover feedback (gaze + XR ray) --------
     // The bubble grows while ANY hover source is active. Scale rides through
     // DistanceConstantSize.externalMultiplier when present so the two systems
     // don't fight over localScale; plain transforms are scaled directly.

@@ -141,7 +141,6 @@ public class GazePinchUiSelector : MonoBehaviour
             Debug.Log("[GazePinchUI] pinch consumed nothing under gaze.");
     }
 
-    // ---- per-frame gaze hover feedback ----
     // Wedges tint via ObjectActionRadialMenu.SetGazeHoverIndex; bubbles grow
     // via ObjectDetectionBubble.SetGazeHovered. Uses the same ray + hit tests
     // as the pinch selection so what is highlighted is exactly what a pinch
@@ -227,7 +226,6 @@ public class GazePinchUiSelector : MonoBehaviour
 
         if (uiMode)
         {
-            // ---- 1) radial menu open: wedge ring OR the center hole (= the
             // bubble that opened the menu; clicking it toggles the menu shut).
             // Anything else while the menu is open is swallowed so a stray
             // pinch can't strike the bubbles behind the menu.
@@ -265,7 +263,6 @@ public class GazePinchUiSelector : MonoBehaviour
                 return false;
             }
 
-            // ---- 2) bubbles (physics spherecast along the gaze) ----
             if (Physics.SphereCast(origin, sphereCastRadius, dir, out RaycastHit hit, maxDistance,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
             {
@@ -283,11 +280,9 @@ public class GazePinchUiSelector : MonoBehaviour
 
         if (enableCardInteraction)
         {
-            // ---- 3) ResultCard UI (buttons etc.) via a synthesized pointer click.
             if (TryClickUiAtGaze(origin, dir))
                 return true;
 
-            // ---- 4) 3D interactables: sticky notes (click), anchor pins
             // (hold-to-delete), grabbable cards (gaze-grab + hand move).
             if (Physics.SphereCast(origin, sphereCastRadius, dir, out RaycastHit hit, maxDistance,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
@@ -317,7 +312,6 @@ public class GazePinchUiSelector : MonoBehaviour
         return false;
     }
 
-    // ---------- ResultCard UI click ----------
     // Geometric hit test against every enabled Selectable (buttons, toggles,
     // dropdowns...) instead of EventSystem.RaycastAll: world-space card
     // canvases often lack a GraphicRaycaster-with-worldCamera setup, which
@@ -376,7 +370,6 @@ public class GazePinchUiSelector : MonoBehaviour
         return best;
     }
 
-    // ---------- gaze-grab for drag handles (XRGrabInteractable) ----------
     // The GAZE selects what to grab; the HAND moves it (1:1 translation from
     // the hand anchor, like a normal XRI grab). Gaze-follow is only the
     // fallback when no hand transform is available.

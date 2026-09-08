@@ -119,7 +119,6 @@ public class AnchorPin : MonoBehaviour
         }
     }
 
-    // ---------- color feedback ----------
 
     private void CacheMaterialColors()
     {
@@ -152,7 +151,6 @@ public class AnchorPin : MonoBehaviour
             if (mc.mat != null) mc.mat.SetColor(mc.prop, mc.baseColor);
     }
 
-    // ---------- setup ----------
 
     private void EnsureInteractable()
     {

@@ -156,11 +156,9 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
     pixel_points = geometry.project_norm_points(norm_points, captured_frame.shape)
     gaze_bbox = geometry.compute_gaze_bbox(pixel_points, captured_frame.shape)
 
-    # ---- Fixation clustering ----
-    # A C->A sweep drags the gaze straight across whatever sits between the
-    # two targets; a single trail-wide bbox would hand that middle object a
-    # big IoU. So: keep only the dwell clusters, drop the transit points, and
-    # give each of the two dominant clusters its OWN bbox + YOLO match.
+    # A sweep between two targets drags the gaze across whatever sits in the
+    # middle, so a single trail-wide bbox would favour that object. Keep only the
+    # dwell clusters and give each its own bbox and match.
     clusters = geometry.cluster_fixations(
         pixel_points, config.COMPARE_CLUSTER_RADIUS_PX, config.COMPARE_CLUSTER_MIN_POINTS
     )
@@ -191,7 +189,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
         f"(sizes={[len(c['points']) for c in clusters]}), transit points dropped={dropped}"
     )
 
-    # ---- YOLO: each cluster picks its own best-overlapping segment ----
     yolo_items = segmentation.run_yolo(captured_frame)
     targets = []
     taken = set()
@@ -243,7 +240,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
         )
         return overlay
 
-    # ---- Build CLIP query crops (masked when available) for both targets ----
     crops = []
     target_meta_list = []
     for i, t in enumerate(targets):

@@ -103,7 +103,6 @@ public class CaptureControlCard : MonoBehaviour
             FireTimeout();
     }
 
-    // ---------- sizing ----------
 
     void ApplySize(Vector2 worldSize)
     {
@@ -138,7 +137,6 @@ public class CaptureControlCard : MonoBehaviour
         transform.rotation = Quaternion.LookRotation(-toCam.normalized, Vector3.up);
     }
 
-    // ---------- triggers ----------
 
     void FireShutter()
     {
@@ -156,7 +154,6 @@ public class CaptureControlCard : MonoBehaviour
         try { OnTimedOut?.Invoke(); } catch (Exception e) { Debug.LogError(e); }
     }
 
-    // ---------- input helpers (mirror GestureRouter pattern) ----------
 
     bool ReadPressed(InputAction act)
     {

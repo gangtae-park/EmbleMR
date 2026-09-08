@@ -61,7 +61,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
         _fail(empty, gesture_name, "Not enough gaze points for Save.", {"gaze_bbox": None})
         return empty
 
-    # ---- YOLO segment overlapping gaze ----
     yolo_items = segmentation.run_yolo(captured_frame)
     target = None
     target_source = "NONE"
@@ -91,7 +90,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
             target_meta={"gaze_bbox": list(gaze_bbox)},
         )
 
-    # ---- CLIP query crop (masked when possible) ----
     try:
         clip_crop = clip_matcher.prepare_query_crop(target, captured_frame)
     except Exception as exc:
@@ -127,7 +125,6 @@ def handle(captured_frame: np.ndarray, norm_points, gesture_name: str) -> np.nda
     }
     target_anchor.merge_into_response(save_response, save_anchor)
 
-    # ---- Success: ack Unity with just the matched object name + id ----
     # No further payload: Unity opens its own note-input UI and captures the
     # note text locally; the round trip ends here.
     network.send_vlm_result_to_unity({

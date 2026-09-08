@@ -340,7 +340,6 @@ public class JackknifeUnifiedRecognizer : MonoBehaviour
         }
     }
 
-    // ---------- Threshold cache ----------
     // Train() only learns one rejection threshold per template; everything
     // else Rebuild does (feature extraction) is fast. So we persist the
     // thresholds keyed by a hash of the template file + all params that

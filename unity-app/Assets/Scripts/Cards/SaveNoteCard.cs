@@ -70,7 +70,6 @@ public class SaveNoteCard : MonoBehaviour
         if (autoStartVoiceOnActivate) StartVoiceListening(overwriteExisting);
     }
 
-    // ---------- Voice input ----------
 
     public void RestartVoiceListening()
     {

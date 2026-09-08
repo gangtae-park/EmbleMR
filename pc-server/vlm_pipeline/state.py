@@ -5,12 +5,10 @@ from collections import deque
 stop_event = threading.Event()
 
 
-# ---- ADB stream frame (mutated by stream_reader_loop) ----
 frame_lock = threading.Lock()
 latest_frame = None  # np.ndarray (STREAM_H, STREAM_W, 3) uint8 BGR | None
 
 
-# ---- Gaze + gesture state (mutated by udp_receiver_loop) ----
 gaze_lock = threading.Lock()
 latest_gaze_norm = None         # (norm_x, norm_y) | None -- DELAYED by config.GAZE_SCREEN_DELAY_S
 latest_is_tracked = False      # tracked flag of the delayed sample above
@@ -31,18 +29,15 @@ pending_gesture_end = None      # dict {gesture_name, norm_points, ready_at, sta
 last_gesture_fail = None        # dict {gesture_name, reason, fail_time}, consumed by main loop
 
 
-# ---- Render state (read by main loop, written by handlers + bg threads) ----
 target_lock = threading.Lock()
 target_canvas = None            # np.ndarray for the second window
 
 
-# ---- Network: Unity sender side ----
 unity_addr_lock = threading.Lock()
 last_unity_addr = None          # (host_ip, source_port) | None  -- auto-detected
 unity_sender_sock = None        # socket.socket | None  -- created in network.init_unity_sender_socket()
 
 
-# ---- Ask gesture: latest target cached, waiting for the user's follow-up question. ----
 # Populated by handlers/ask.py at gesture END; consumed when an ASK_QUESTION packet
 # arrives from Unity. Holds a reference to the cropped image so VLM can be called
 # with the user's question + that crop.
