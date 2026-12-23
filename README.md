@@ -24,7 +24,7 @@ cd EmbleMR
 
 - Install **Unity 6000.4.0f1** with Android Build Support, SDK, NDK and OpenJDK.
 - Open the `unity-app/` project in Unity Hub and select Android as the build target.
-- Download the C# implementation of the [Jackknife gesture recognizer](https://github.com/ISUE/Jackknife) and place its source files in `unity-app/Assets/Scripts/Gestures/Jackknife/`. Jackknife is not included in this repository and is required to compile the project.
+- Download the C# implementation of the [Jackknife gesture recognizer](https://github.com/ISUE/Jackknife) ([Taranta et al., 2017](https://doi.org/10.1145/3025453.3026002)) and place its source files in `unity-app/Assets/Scripts/Gestures/Jackknife/`. Jackknife is not included in this repository and is required to compile the project.
 - Include `CalibrationScene.unity` (first) and `GazeGestureScene.unity` in the build.
 - Enable ADB debugging and grant the necessary tracking and microphone permissions on the headset.
 
@@ -109,3 +109,9 @@ EmbleMR's own source code is released under the [MIT License](LICENSE). Third-pa
 ## Citation
 
 If you use EmbleMR in your research, please cite our associated CHI 2027 paper, *EmbleMR: Gaze-Gesture Multimodal Interaction with Real-World Objects in Mixed Reality*. Full bibliographic details will be added when available.
+
+### Third-party reference
+
+EmbleMR uses Jackknife for trajectory-based gesture recognition:
+
+Eugene M. Taranta II, Amirreza Samiei, Mehran Maghoumi, Pooya Khaloo, Corey R. Pittman, and Joseph J. LaViola Jr. 2017. **Jackknife: A Reliable Recognizer with Few Samples and Many Modalities.** In *Proceedings of the 2017 CHI Conference on Human Factors in Computing Systems (CHI '17)*, 5850–5861. [DOI: 10.1145/3025453.3026002](https://doi.org/10.1145/3025453.3026002).
