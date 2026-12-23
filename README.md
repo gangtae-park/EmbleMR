@@ -1,7 +1,6 @@
 # EmbleMR: Gaze-Gesture Multimodal Interaction with Real-World Objects in Mixed Reality
 
-**Gangtae Park**, Juyoung Lee, Hyunyoung Han, Jieun Han, and Ian Oakley
-
+**Gangtae Park, Juyoung Lee, Hyunyoung Han, Jieun Han, and Ian Oakley**
 *CHI '27: Proceedings of the 2027 CHI conference on Human Factors in Computing systems*
 
 EmbleMR uses gaze to select a physical object and hand gestures to specify an action in mixed reality. It supports seven actions (*Search, Ask, Compare, Translate, Save, Anchor,* and *Capture*), as well as the UI and Voice baselines used in our comparative study.
