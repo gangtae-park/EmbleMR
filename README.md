@@ -1,10 +1,15 @@
 # EmbleMR: Gaze-Gesture Multimodal Interaction with Real-World Objects in Mixed Reality
 
+**Gangtae Park**, Juyoung Lee, Hyunyoung Han, Jieun Han, and Ian Oakley
+*CHI '27: Proceedings of the 2027 CHI conference on Human Factors in Computing systems*
+
 EmbleMR uses gaze to select a physical object and hand gestures to specify an action in mixed reality. It supports seven actions (*Search, Ask, Compare, Translate, Save, Anchor,* and *Capture*), as well as the UI and Voice baselines used in our comparative study.
 
 ## System architecture
 
 The system consists of two programs that run together:
+
+![EmbleMR System Architecture](docs/figures/system_overview.png)
 
 - **[Android XR application (Unity/C#)](unity-app/):** Runs on Samsung Galaxy XR. Tracks gaze, head pose and hand movements, recognizes gestures, handles user input, and renders spatial feedback and results.
 - **[Mac/PC companion server (Python)](pc-server/):** Receives tracking and interaction events, obtains the headset's mirrored MR view via ADB and FFmpeg, and performs gaze-based object grounding, object recognition, depth estimation and action processing.
@@ -102,13 +107,9 @@ The public release contains three example objects rather than the complete study
 
 Database-based actions require the corresponding curated metadata (including translation text for Translate, which is not provided for the sample canned products). Cloud-backed actions may send images or transcripts to OpenAI.
 
-## License
-
-EmbleMR's own source code is released under the [MIT License](LICENSE). Third-party libraries and models, including Jackknife, retain their respective licenses. Participant data, calibration artifacts and model weights are not included.
-
 ## Citation
 
-If you use EmbleMR in your research, please cite our associated CHI 2027 paper, *EmbleMR: Gaze-Gesture Multimodal Interaction with Real-World Objects in Mixed Reality*. Full bibliographic details will be added when available.
+TBA
 
 ### Third-party reference
 
